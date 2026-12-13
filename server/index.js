@@ -41,10 +41,23 @@ try {
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "0.0.0.0";
 
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
-  .split(",")
-  .map((entry) => entry.trim().replace(/\/+$/, ""))
-  .filter(Boolean);
+const normalizeOrigin = (entry) => entry.trim().replace(/\/+$/, "").toLowerCase();
+
+/**
+ * First-party browser origins. They are always allowed so a stale
+ * `ALLOWED_ORIGINS` (for example, still naming a retired EdgeOne preview
+ * domain) cannot lock visitors out of the chat with a 403 handshake.
+ */
+const FIRST_PARTY_ORIGINS = [
+  "https://4strangers.edgeone.dev",
+  "https://4strangers.pages.dev",
+];
+
+const ALLOWED_ORIGINS = new Set(
+  [...(process.env.ALLOWED_ORIGINS ?? "").split(","), ...FIRST_PARTY_ORIGINS]
+    .map(normalizeOrigin)
+    .filter(Boolean),
+);
 
 const PUBLIC_WS_URL = (process.env.PUBLIC_WS_URL ?? "").replace(/\/+$/, "");
 const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY ?? "";
@@ -91,7 +104,7 @@ function originAllowed(request) {
   try {
     const parsed = new URL(origin);
     if (parsed.host === request.headers.host) return true;
-    return ALLOWED_ORIGINS.includes(parsed.origin);
+    return ALLOWED_ORIGINS.has(parsed.origin.toLowerCase());
   } catch {
     return false;
   }
@@ -134,7 +147,7 @@ function corsHeaders(request) {
   const allowed =
     parsed !== null &&
     (parsed.host === request.headers.host ||
-      ALLOWED_ORIGINS.includes(parsed.origin));
+      ALLOWED_ORIGINS.has(parsed.origin.toLowerCase()));
 
   if (!allowed) return {};
 
@@ -534,6 +547,7 @@ server.listen({ port: PORT, host: HOST, backlog: LISTEN_BACKLOG }, () => {
     }`,
   );
   if (PUBLIC_WS_URL) console.log(`advertising WebSocket origin ${PUBLIC_WS_URL}`);
+  console.log(`allowed browser origins: ${[...ALLOWED_ORIGINS].join(", ")}`);
 });
 
 function shutdown(signal) {
