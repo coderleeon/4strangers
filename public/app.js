@@ -29,6 +29,8 @@ const RECONNECT_MAX_MS = 15000;
 // proxy never answers. Without this, the UI would sit on "Connecting…" forever.
 const CONNECT_TIMEOUT_MS = 8000;
 const RETRY_VISIBLE_AFTER = 2;
+// Tried in order: the dynamic endpoint, then the CDN-hosted static copy.
+const CONFIG_SOURCES = ["/api/config", "/config.json"];
 
 const dom = {
   landing: document.getElementById("screen-landing"),
@@ -980,16 +982,25 @@ class ChatClient {
 }
 
 async function loadConfig() {
-  try {
-    const response = await fetch("/api/config", { cache: "no-store" });
-    if (!response.ok) return;
-    const body = await response.json();
-    config.verify = body.verify === true;
-    config.siteKey = typeof body.siteKey === "string" ? body.siteKey : null;
-    config.wsBase =
-      typeof body.wsUrl === "string" ? body.wsUrl.replace(/\/+$/, "") : "";
-  } catch {
-    // The app still works when the config endpoint is unavailable.
+  // /api/config lives in an EdgeOne Cloud Function. When that function errors,
+  // the page used to fall back to a same-origin socket that EdgeOne cannot
+  // upgrade, so the chat looked permanently stuck. The static JSON file is
+  // served by the CDN and survives a function outage.
+  for (const source of CONFIG_SOURCES) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch(source, { cache: "no-store" });
+        if (!response.ok) throw new Error(`config ${response.status}`);
+        const body = await response.json();
+        config.verify = body.verify === true;
+        config.siteKey = typeof body.siteKey === "string" ? body.siteKey : null;
+        config.wsBase =
+          typeof body.wsUrl === "string" ? body.wsUrl.replace(/\/+$/, "") : "";
+        return;
+      } catch {
+        // Try again, then try the next source.
+      }
+    }
   }
 }
 

@@ -169,6 +169,19 @@ Same flow as before: the page renders the widget, POSTs the token to
 `/ws?ticket=...`. The backend checks the ticket when both Turnstile keys are
 set. Cross-origin POSTs are allowed only for origins in `ALLOWED_ORIGINS`.
 
+### `/api/config` has a static backup
+
+`cloud-functions/api/config.js` is a Cloud Function, and Cloud Functions can
+fail independently of the static site (`INTERNAL_CLOUD_FUNCTION_INVOCATION_FAILED`).
+When that happened the page fell back to a same-origin socket, which EdgeOne
+answers with `404`/`545`, so the chat reconnected forever with no way forward.
+
+`public/config.json` therefore ships the same shape from the CDN, and
+`loadConfig()` tries `/api/config` first, then `/config.json`. On the Node
+server, `/config.json` is answered dynamically (same payload as `/api/config`),
+so a self-hosted deployment never advertises the Render origin. Update both
+`public/config.json` and the EdgeOne env var when the backend origin changes.
+
 When only `TURNSTILE_SITE_KEY` is set on EdgeOne but the backend has no secret,
 the widget still appears and verification passes instantly (the backend returns
 `{ ok: true, ticket: "" }`). Set both keys on **both** sides for real gating.

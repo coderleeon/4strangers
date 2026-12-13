@@ -351,7 +351,10 @@ async function handleHttp(request, response) {
     return;
   }
 
-  if (url.pathname === "/api/config") {
+  if (url.pathname === "/api/config" || url.pathname === "/config.json") {
+    // The static /config.json also ships in public/ as the EdgeOne fallback for
+    // when the Cloud Function that serves /api/config is unavailable. Locally
+    // the dynamic answer wins, so the fallback never points a dev at production.
     sendJsonResponse(
       response,
       200,

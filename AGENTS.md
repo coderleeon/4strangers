@@ -117,6 +117,7 @@ reintroduce per-room client sockets without updating this file and the tests.
     index.html               landing + chat screens
     styles.css               design tokens and responsive layout
     app.js                   routing, verification, room chat state machine
+    config.json              CDN-served fallback for /api/config (EdgeOne)
     logo.svg                 brand mark
     favicon.svg
     _redirects               /chat and /donate SPA fallbacks for Pages
