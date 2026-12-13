@@ -1,0 +1,203 @@
+# Migrating to EdgeOne Pages
+
+This guide moves the **static frontend** to Tencent EdgeOne Pages and keeps the
+realtime chat on a **self-hosted Node + `ws` backend**. It is the "path C" plan:
+EdgeOne hosts files, one long-lived Node process owns the sockets and rooms.
+
+> Why not EdgeOne Cloud Functions for the WebSocket? They cap a single execution
+> at 30 s by default (120 s max via `cloudFunctions.maxDuration`) and each
+> instance has its own module memory. A room roster in a `Map` would be
+> unreachable from another instance and would die with the invocation, so four
+> strangers could not reliably share a room. A single Node process makes the
+> `Map` valid and removes the time limit.
+
+## Architecture
+
+```text
+Browser
+  │  GET /            static assets          → EdgeOne Pages
+  │  GET /chat        SPA fallback            → EdgeOne Pages
+  │  GET /api/config  { wsUrl }               → EdgeOne Cloud Function
+  │  POST /api/verify Turnstile gate          → Node backend (CORS)
+  │  WS   /ws         realtime chat           → Node backend (direct wss://)
+  ▼
+EdgeOne Pages (static)          Node backend (server/)
+  public/                         HTTP: /api/health, /api/config, /api/verify
+  edgeone.json                    WS:   /ws
+  cloud-functions/api/config.js   rooms: in-process Map, bots, relay
+```
+
+EdgeOne rewrites are internal only, so `/ws` cannot be proxied from EdgeOne to
+the backend. The browser connects to `PUBLIC_WS_URL` directly; that origin must
+be in `ALLOWED_ORIGINS` on the backend.
+
+## Files
+
+Created:
+
+| File | Purpose |
+| --- | --- |
+| `server/index.js` | Node HTTP + WebSocket server, `/api/*`, static serving for local dev |
+| `server/rooms.js` | In-process `Map` of rooms, gather window, relay, simplified bots |
+| `cloud-functions/api/config.js` | EdgeOne function returning `{ verify, siteKey, wsUrl }` |
+| `edgeone.json` | SPA rewrite (`/* → /index.html`), security/cache headers |
+| `.env.example` | Backend environment template |
+| `Dockerfile` | Optional container image for Fly/Render/VPS |
+| `MIGRATION-EDGEONE.md` | This file |
+
+Modified:
+
+| File | Change |
+| --- | --- |
+| `public/app.js` | WebSocket origin from `/api/config`; exponential-backoff auto-reconnect; `/api/verify` can be cross-origin |
+| `package.json` | `ws` dependency; `dev` now runs `server/index.js`, `dev:worker` keeps Wrangler |
+| `AGENTS.md` | Documents the two deployment modes and the new file map |
+| `.gitignore` | Keeps `.env.example` tracked |
+
+Deleted:
+
+| File | Why |
+| --- | --- |
+| `public/_redirects` | Replaced by the `/* → /index.html` rewrite in `edgeone.json` |
+
+The Cloudflare backend (`worker/`, `functions/`, `wrangler*.jsonc`) is untouched
+and still deployable with `npm run deploy:worker`.
+
+## 1. Run locally
+
+```bash
+npm install
+npm run dev            # http://localhost:8787 — static + WebSocket, same origin
+npm run test:ws        # in a second terminal
+```
+
+With no `.env`, verification is off, `/api/config` returns `wsUrl: ""`, and the
+frontend connects to the same origin. Copy `.env.example` to `.env` when you
+need to point the page at a remote backend or turn on Turnstile.
+
+## 2. Deploy the backend
+
+Any host that runs a persistent Node process works: Fly.io, Render, Railway, a
+VPS, or a container.
+
+```bash
+# example: Fly.io
+fly launch --no-deploy
+fly secrets set ALLOWED_ORIGINS="https://your-project.edgeone.site" \
+               PUBLIC_WS_URL="https://your-app.fly.dev"
+fly deploy
+```
+
+```bash
+# example: plain VPS
+node server/index.js          # or: pm2 start server/index.js --name 4strangers
+```
+
+Requirements:
+
+- The process must stay alive (no scale-to-zero, no per-request functions).
+- Exactly **one** instance. Two instances = two separate sets of rooms.
+- TLS termination in front (`wss://`). A reverse proxy must forward the
+  `Upgrade` and `Connection` headers.
+
+Run it behind Nginx:
+
+```nginx
+location /ws {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 3600s;
+}
+```
+
+## 3. Deploy the frontend on EdgeOne
+
+1. Push the repo to GitHub/GitLab and import it in the EdgeOne Makers console.
+2. Build command: leave empty (there is no build step).
+3. Output directory: `public` (also pinned in `edgeone.json`).
+4. Add environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `BACKEND_ORIGIN` | Public backend origin, e.g. `https://your-app.fly.dev` |
+| `TURNSTILE_SITE_KEY` | Optional; renders the widget when set |
+
+5. Deploy, then add the generated EdgeOne domain to the backend's
+   `ALLOWED_ORIGINS` and restart the backend.
+
+`edgeone.json` also sets `nosniff`, `SAMEORIGIN`, `Referrer-Policy`, and
+`Permissions-Policy`, plus a `no-cache` index and short-cache app assets.
+
+## 4. Environment variables
+
+Backend (`server/.env` or host dashboard):
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `PORT` | `8787` | |
+| `HOST` | `0.0.0.0` | |
+| `ALLOWED_ORIGINS` | empty | Comma-separated browser origins. EdgeOne domain required. |
+| `PUBLIC_WS_URL` | empty | Advertised by `/api/config`. Must be the public `https://` origin. |
+| `TURNSTILE_SITE_KEY` | empty | With the secret, enables verification. |
+| `TURNSTILE_SECRET` | empty | Never expose to the browser. |
+| `TICKET_SECRET` | `TURNSTILE_SECRET` | Optional separate HMAC key. |
+
+## 5. Verification (Turnstile)
+
+Same flow as before: the page renders the widget, POSTs the token to
+`${PUBLIC_WS_URL}/api/verify`, receives a 120-second HMAC ticket, and opens
+`/ws?ticket=...`. The backend checks the ticket when both Turnstile keys are
+set. Cross-origin POSTs are allowed only for origins in `ALLOWED_ORIGINS`.
+
+When only `TURNSTILE_SITE_KEY` is set on EdgeOne but the backend has no secret,
+the widget still appears and verification passes instantly (the backend returns
+`{ ok: true, ticket: "" }`). Set both keys on **both** sides for real gating.
+
+## 6. The 30-second question
+
+You asked whether to reconnect every 25 s or fall back to polling. With the
+self-hosted backend, **neither is needed**: the process has no execution limit,
+so the socket stays open until the tab closes or the network drops.
+
+What is implemented:
+
+- **Server heartbeat:** a 30 s WebSocket ping. Clients answer with pong
+  automatically, half-open sockets are terminated, and NAT bindings stay warm.
+  This never touches room state or sends UI frames.
+- **Frontend backoff:** on an unexpected close, the page reconnects after
+  1 s, then 2 s, 4 s, 8 s, capped at 15 s, with jitter. The attempt counter
+  resets on a successful open. Clicking Retry reconnects immediately.
+- **Reconnect is a re-join.** The new socket enters the gather window again.
+  The old room continues for everyone else and shows a `member-left` notice,
+  exactly like the Cloudflare build. Preserving the seat across a reconnect
+  would need a session token plus a grace period; it is deliberately not
+  implemented yet because it changes the disconnect semantics the test suite
+  pins down.
+
+A 25 s reconnect would be actively harmful: every cycle would requeue all four
+people and wipe their local transcript. Polling would need strongly consistent
+shared state, which EdgeOne KV does not provide.
+
+## 7. Differences from the Cloudflare build
+
+| Area | Cloudflare | Self-hosted Node |
+| --- | --- | --- |
+| Room state | One Durable Object per lobby, hibernation-safe | One `Map` in one process |
+| Socket limit | Edge limit | OS/file-descriptor limit of the host |
+| Restart | Object rehydrates from attachments | Rooms are lost; clients reconnect |
+| Country | `request.cf.country` | `cf-ipcountry` / `x-country-code` header, else "Stranger" |
+| Bots | 191 countries, multilingual templates | 33 countries, English greeting/chat pools |
+| 60 s solo cap | Yes | Yes |
+| Scale | Horizontal | Vertical only (one instance) |
+
+If traffic ever outgrows one process, shard by room code into multiple
+instances with sticky routing; do not put the rooms in KV.
+
+## 8. Rollback
+
+The Cloudflare deployment is untouched. To go back, point the frontend at its
+own origin (`PUBLIC_WS_URL`/`wsUrl` empty) and serve `public/` from the Pages
+project with `wrangler pages deploy --branch main`.

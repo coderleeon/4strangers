@@ -1,0 +1,25 @@
+{
+  "name": "4strangers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Talk to someone new. An anonymous four-person text chat on Cloudflare Workers and Durable Objects.",
+  "scripts": {
+    "dev": "node server/index.js",
+    "start": "node server/index.js",
+    "dev:worker": "wrangler dev -c wrangler.worker.jsonc",
+    "deploy:worker": "wrangler deploy -c wrangler.worker.jsonc",
+    "deploy:pages": "wrangler pages deploy --branch main",
+    "deploy": "npm run deploy:worker && npm run deploy:pages",
+    "typecheck": "tsc --noEmit",
+    "test:ws": "node test/ws.test.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.172.1"
+  }
+}

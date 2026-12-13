@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>4 strangers — anonymous group chat with strangers</title>
+    <meta
+      name="description"
+      content="One tap drops you into a private text room with 3 strangers. No names, no signups, and absolutely zero chat history."
+    />
+    <meta name="theme-color" content="#fdf6e6" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
+    <link rel="preconnect" href="https://flagcdn.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://api.fontshare.com/v2/css?f[]=satoshi@1&display=swap"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div id="app">
+      <section id="screen-landing" class="landing" aria-labelledby="hero-title">
+        <div class="donate-strip">
+          <div class="donate-strip__inner">
+            <p class="donate-strip__text">
+              I'm a solo dev, not a millionaire. Your support pays the server
+              bills and keeps 4Strangers from going offline.
+            </p>
+            <a class="donate-link" href="/donate" data-donate-link>Donate here</a>
+          </div>
+        </div>
+
+        <header class="site-top">
+          <a class="brand brand--small" href="/" aria-label="4 strangers home">
+            <img
+              class="brand__logo"
+              src="/logo.svg"
+              alt=""
+              width="26"
+              height="26"
+            />
+            <span class="brand__name">4 strangers</span>
+          </a>
+        </header>
+
+        <main class="landing__main">
+          <div class="hero">
+            <img
+              class="hero__logo"
+              src="/logo.svg"
+              alt="4 strangers"
+              width="64"
+              height="64"
+            />
+            <p class="hero__brand">4 strangers</p>
+            <h1 id="hero-title" class="hero__title">Talk to someone new.</h1>
+            <p class="hero__text">
+              One tap drops you into a private text room with 3 strangers. No
+              names, no signups, and absolutely zero chat history.
+            </p>
+
+            <div id="verify-slot" class="verify-slot" hidden>
+              <div id="verify-widget" class="verify-widget"></div>
+              <p id="verify-status" class="verify-status" aria-live="polite"></p>
+              <p id="verify-error" class="verify-error" role="alert"></p>
+              <button
+                id="verify-retry"
+                class="verify-retry"
+                type="button"
+                hidden
+              >
+                Try again
+              </button>
+            </div>
+
+            <a id="start-button" class="btn" href="/chat">Start Chatting</a>
+          </div>
+        </main>
+
+        <footer class="landing__footer">
+          <div class="foot">
+            <p>4strangers · treat the strangers on the other side with kindness</p>
+          </div>
+        </footer>
+      </section>
+
+      <section id="screen-donate" class="donate-page" hidden aria-labelledby="donate-title">
+        <header class="site-top">
+          <a class="brand brand--small" href="/" data-home-link aria-label="4 strangers home">
+            <img
+              class="brand__logo"
+              src="/logo.svg"
+              alt=""
+              width="26"
+              height="26"
+            />
+            <span class="brand__name">4 strangers</span>
+          </a>
+          <a class="back-link" href="/" data-home-link>← Back</a>
+        </header>
+
+        <main class="donate__main">
+          <div class="donate__card">
+            <p class="donate__cup" aria-hidden="true">☕</p>
+            <h1 id="donate-title" class="donate__title">Please? 🥺</h1>
+            <p class="donate__text">
+              4strangers runs on caffeine, free tier prayers, and stubbornness.
+              If a 3am chat made you laugh, buy the human behind it a coffee. No
+              paywall, no VIP hi button. Just good vibes.
+            </p>
+            <ul class="donate__list">
+              <li>☕ Keeps the servers awake</li>
+              <li>💬 Funds more bot small-talk in 170+ countries</li>
+              <li>🙏 Stops us from begging in the chat itself</li>
+            </ul>
+            <a
+              class="btn donate__cta"
+              href="https://buymeacoffee.com/leeonjohnwc"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Buy me a coffee
+            </a>
+            <p class="donate__note">buymeacoffee.com/leeonjohnwc</p>
+            <p>
+              <a class="donate__back" href="/" data-home-link>Back to chatting →</a>
+            </p>
+          </div>
+        </main>
+
+        <footer class="landing__footer">
+          <div class="foot">
+            <p>4strangers · treat the strangers on the other side with kindness</p>
+          </div>
+        </footer>
+      </section>
+
+      <section id="screen-chat" class="chat-page" hidden>
+        <header class="topbar">
+          <div class="topbar__inner">
+            <a
+              id="home-button"
+              class="brand"
+              href="/"
+              aria-label="4 strangers home"
+            >
+              <img
+                class="brand__logo"
+                src="/logo.svg"
+                alt=""
+                width="30"
+                height="30"
+              />
+              <span class="brand__name">4 strangers</span>
+            </a>
+            <div class="topbar__actions">
+              <span id="online-count" class="online" aria-live="polite" hidden></span>
+              <a class="donate-link donate-link--chat" href="/donate" data-donate-link>☕ Donate</a>
+            </div>
+          </div>
+        </header>
+
+        <div class="bar">
+          <div id="peer-banner" class="peer" hidden></div>
+        </div>
+
+        <main class="chat">
+          <div
+            id="messages"
+            class="messages"
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions"
+            aria-label="Chat messages"
+          ></div>
+
+          <div id="chat-hint" class="hint" hidden>
+            <p id="hint-text" class="hint__text"></p>
+            <button id="retry-button" class="hint__btn" type="button" hidden>
+              Try again
+            </button>
+          </div>
+        </main>
+
+        <p id="typing" class="typing" aria-live="polite">
+          <span id="typing-label">Someone is typing</span>
+          <span class="typing__dots" aria-hidden="true">
+            <span class="typing__dot">.</span>
+            <span class="typing__dot">.</span>
+            <span class="typing__dot">.</span>
+          </span>
+        </p>
+
+        <form id="composer" class="composer" autocomplete="off">
+          <div class="composer__inner">
+            <button id="next-button" class="btn-next" type="button" disabled>
+              <span id="next-label">Skip</span>
+              <span class="btn-next__key" aria-hidden="true">(Esc)</span>
+            </button>
+            <input
+              id="message-input"
+              class="composer__input"
+              type="text"
+              maxlength="1000"
+              placeholder="Say something…"
+              aria-label="Message"
+              disabled
+            />
+            <button
+              id="send-button"
+              class="composer__send"
+              type="submit"
+              disabled
+            >
+              Send
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <noscript>
+      <div class="noscript">
+        4 strangers needs JavaScript to open a chat. Please enable it and reload.
+      </div>
+    </noscript>
+  </body>
+</html>

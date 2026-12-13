@@ -1,0 +1,10 @@
+# Normalize line endings for source files; keep binaries untouched.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.woff binary
+*.woff2 binary

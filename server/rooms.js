@@ -1,0 +1,716 @@
+"use strict";
+
+/**
+ * In-process lobby for the self-hosted backend.
+ *
+ * One Node process owns every socket, so a plain module-level `Map` is a valid
+ * home for rooms — unlike a serverless function, where each instance would get
+ * its own copy. Nothing is persisted: when the process restarts, rooms and
+ * messages are gone by design.
+ *
+ * Protocol (identical to the Cloudflare Durable Object):
+ *   client -> { t: "join" | "next" | "msg" | "typing" | "stop" }
+ *   server -> { t: "online" | "country" | "waiting" | "room" |
+ *               "msg" | "typing" | "stop" | "member-left" | "busy" }
+ */
+
+import { randomUUID } from "node:crypto";
+
+export const ROOM_SIZE = 4;
+const GATHER_MS = 3_200;
+const MAX_MESSAGE_LENGTH = 1_000;
+const MAX_FRAME_BYTES = 8_192;
+const BOT_ROOM_LIMIT_MS = 60_000;
+/** A requeued visitor gets a short head start so a fresh room forms ASAP. */
+const READY_EARLY_MS = 900;
+
+const BOT_COUNTRIES = [
+  ["IN", "India"],
+  ["PK", "Pakistan"],
+  ["BD", "Bangladesh"],
+  ["NP", "Nepal"],
+  ["LK", "Sri Lanka"],
+  ["US", "United States"],
+  ["GB", "United Kingdom"],
+  ["CA", "Canada"],
+  ["IE", "Ireland"],
+  ["BR", "Brazil"],
+  ["MX", "Mexico"],
+  ["AR", "Argentina"],
+  ["NG", "Nigeria"],
+  ["KE", "Kenya"],
+  ["ZA", "South Africa"],
+  ["EG", "Egypt"],
+  ["PH", "Philippines"],
+  ["ID", "Indonesia"],
+  ["MY", "Malaysia"],
+  ["SG", "Singapore"],
+  ["AU", "Australia"],
+  ["NZ", "New Zealand"],
+  ["DE", "Germany"],
+  ["FR", "France"],
+  ["ES", "Spain"],
+  ["IT", "Italy"],
+  ["PT", "Portugal"],
+  ["NL", "Netherlands"],
+  ["PL", "Poland"],
+  ["TR", "Turkey"],
+  ["RU", "Russia"],
+  ["JP", "Japan"],
+  ["KR", "South Korea"],
+];
+
+const BOT_GREETINGS = [
+  "hey everyone 👋",
+  "hi hi",
+  "hello from {country} 👋",
+  "hey! how's it going",
+  "yo, what's up?",
+  "good to be here",
+  "hi all 🙂",
+  "hello strangers",
+  "hey, first time here",
+  "hi! where is everyone from?",
+  "heyyy",
+  "morning / evening / night, whichever applies",
+];
+
+const BOT_OPENERS = [
+  "so what is everyone up to today?",
+  "anyone else just procrastinating?",
+  "what's the weather like where you are?",
+  "any good music lately?",
+  "coffee or tea, pick one",
+  "what's for dinner tonight?",
+  "does anyone actually sleep before midnight?",
+  "random q: best snack?",
+  "what's the last thing that made you laugh?",
+  "if you could be anywhere right now, where?",
+  "how's your week going so far?",
+  "tell me something good that happened today",
+];
+
+const BOT_REPLIES = [
+  "haha fair",
+  "same honestly",
+  "that's wild",
+  "oh nice",
+  "no way 😅",
+  "true",
+  "i felt that",
+  "interesting!",
+  "lol",
+  "makes sense",
+  "yeah i get that",
+  "good point",
+  "hmm never thought about it",
+  "honestly same",
+  "wait really?",
+  "that's a good one",
+];
+
+const BOT_GOODBYES = [
+  "alright, i should get going — nice meeting you all!",
+  "gotta run, this was fun 👋",
+  "okay i'm off, take care everyone",
+  "brb, real life calls. bye!",
+];
+
+let regionNames = null;
+try {
+  regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+} catch {
+  regionNames = null;
+}
+
+export function countryName(code) {
+  if (!/^[A-Z]{2}$/.test(code)) return "";
+  try {
+    return regionNames?.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+export function normalizeMessage(raw) {
+  if (typeof raw !== "string") return null;
+
+  const cleaned = raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .trim();
+
+  if (!cleaned) return null;
+
+  return Array.from(cleaned).slice(0, MAX_MESSAGE_LENGTH).join("");
+}
+
+export function sendJson(ws, payload) {
+  if (!ws || ws.readyState !== 1) return;
+  try {
+    ws.send(JSON.stringify(payload));
+  } catch {
+    // The socket can close between the readyState check and send().
+  }
+}
+
+function randomBetween(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function pick(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function shuffle(list) {
+  const copy = [...list];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[swap]] = [copy[swap], copy[index]];
+  }
+  return copy;
+}
+
+function createMember({ code = "", bot = false } = {}) {
+  return {
+    id: bot ? `bot-${randomUUID()}` : randomUUID(),
+    code,
+    name: countryName(code),
+    handle: "",
+    bot,
+    state: "idle",
+    roomId: null,
+    joinedAt: 0,
+    ws: null,
+  };
+}
+
+export class Lobby {
+  constructor() {
+    /** roomId -> room. The single source of truth for this process. */
+    this.rooms = new Map();
+    /** memberId -> real member (bots live only in room.members). */
+    this.members = new Map();
+    /** ws -> member, and the reverse list used for online counts. */
+    this.bySocket = new WeakMap();
+    this.sockets = new Set();
+    /** Everyone waiting for a room, oldest first. */
+    this.waiting = [];
+    this.formationTimer = null;
+    /** Lowercased bot lines already sent, so bots never repeat themselves. */
+    this.usedLines = new Set();
+  }
+
+  /* ---------------------------------------------------------------- sockets */
+
+  connect(ws, { code = "" } = {}) {
+    const member = createMember({ code });
+    member.ws = ws;
+
+    this.members.set(member.id, member);
+    this.bySocket.set(ws, member);
+    this.sockets.add(ws);
+
+    sendJson(ws, { t: "country", code: member.code, name: member.name });
+    this.broadcastOnline();
+
+    return member;
+  }
+
+  handleMessage(ws, raw) {
+    if (typeof raw !== "string" || raw.length > MAX_FRAME_BYTES) return;
+
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return;
+    if (typeof data.t !== "string") return;
+
+    const member = this.bySocket.get(ws);
+    if (!member) return;
+
+    switch (data.t) {
+      case "join":
+        this.join(member);
+        break;
+      case "next":
+        this.next(member);
+        break;
+      case "msg":
+        this.message(member, data.m);
+        break;
+      case "typing":
+        this.typing(member, true);
+        break;
+      case "stop":
+        this.typing(member, false);
+        break;
+      default:
+        break;
+    }
+  }
+
+  handleClose(ws) {
+    const member = this.bySocket.get(ws);
+    if (!member) return;
+
+    if (member.state === "in-room") {
+      this.leaveRoom(member);
+    } else {
+      this.removeFromWaiting(member);
+    }
+
+    member.state = "idle";
+    member.roomId = null;
+    member.ws = null;
+
+    this.members.delete(member.id);
+    this.bySocket.delete(ws);
+    this.sockets.delete(ws);
+
+    this.broadcastOnline();
+    this.scheduleFormation();
+  }
+
+  onlineCount() {
+    return this.sockets.size;
+  }
+
+  broadcastOnline() {
+    const payload = { t: "online", count: this.onlineCount() };
+    for (const ws of this.sockets) sendJson(ws, payload);
+  }
+
+  /* ------------------------------------------------------------ room entry */
+
+  join(member) {
+    if (member.state === "in-room") return;
+    if (member.state === "waiting") {
+      sendJson(member.ws, { t: "waiting" });
+      return;
+    }
+    this.enqueue(member);
+  }
+
+  next(member) {
+    if (member.state === "in-room") this.leaveRoom(member);
+    this.enqueue(member);
+  }
+
+  enqueue(member, readyInMs) {
+    const joinedAt =
+      readyInMs === undefined
+        ? Date.now()
+        : Date.now() - Math.max(0, GATHER_MS - readyInMs);
+
+    member.state = "waiting";
+    member.roomId = null;
+    member.joinedAt = joinedAt;
+    this.waiting.push(member);
+
+    sendJson(member.ws, { t: "waiting" });
+    this.scheduleFormation();
+  }
+
+  removeFromWaiting(member) {
+    this.waiting = this.waiting.filter((entry) => entry !== member);
+  }
+
+  /**
+   * Mirrors the Durable Object alarm: form a room as soon as four people are
+   * waiting, otherwise wait until the oldest visitor's gather window closes.
+   */
+  scheduleFormation() {
+    if (this.formationTimer) {
+      clearTimeout(this.formationTimer);
+      this.formationTimer = null;
+    }
+
+    this.pruneWaiting();
+    if (this.waiting.length === 0) return;
+
+    if (this.waiting.length >= ROOM_SIZE) {
+      this.formRooms();
+      return;
+    }
+
+    const oldest = this.waiting[0];
+    const delay = Math.max(50, oldest.joinedAt + GATHER_MS - Date.now());
+    this.formationTimer = setTimeout(() => {
+      this.formationTimer = null;
+      this.formRooms();
+    }, delay);
+  }
+
+  pruneWaiting() {
+    this.waiting = this.waiting.filter(
+      (member) =>
+        member.state === "waiting" &&
+        member.ws &&
+        member.ws.readyState === 1,
+    );
+  }
+
+  formRooms() {
+    this.pruneWaiting();
+
+    let guard = 0;
+    while (this.waiting.length >= ROOM_SIZE && guard < 1_000) {
+      guard += 1;
+      this.createRoom(this.waiting.slice(0, ROOM_SIZE));
+      this.pruneWaiting();
+    }
+
+    const oldest = this.waiting[0];
+    if (oldest && Date.now() - oldest.joinedAt >= GATHER_MS) {
+      this.createRoom(this.waiting.slice());
+    }
+
+    if (this.waiting.length > 0) this.scheduleFormation();
+  }
+
+  createRoom(group) {
+    const real = group.filter(
+      (member) =>
+        member.state === "waiting" &&
+        member.ws &&
+        member.ws.readyState === 1,
+    );
+    if (real.length === 0) return;
+
+    for (const member of real) {
+      this.removeFromWaiting(member);
+      member.state = "in-room";
+    }
+
+    const room = {
+      id: randomUUID(),
+      members: [],
+      createdAt: Date.now(),
+      timers: new Set(),
+      lastReplyAt: new Map(),
+      ignoredStreak: 0,
+      lastBotId: null,
+      ending: false,
+    };
+
+    for (const member of real) {
+      member.roomId = room.id;
+      room.members.push(member);
+    }
+
+    this.fillWithBots(room);
+    this.assignHandles(room);
+
+    this.rooms.set(room.id, room);
+    this.publishRoom(room);
+    this.startBots(room);
+  }
+
+  fillWithBots(room) {
+    const used = new Set(room.members.map((member) => member.code));
+
+    while (room.members.length < ROOM_SIZE) {
+      let country = pick(BOT_COUNTRIES);
+      for (let attempt = 0; attempt < 12 && used.has(country[0]); attempt += 1) {
+        country = pick(BOT_COUNTRIES);
+      }
+      used.add(country[0]);
+
+      const bot = createMember({ code: country[0], bot: true });
+      bot.roomId = room.id;
+      bot.state = "in-room";
+      room.members.push(bot);
+    }
+  }
+
+  assignHandles(room) {
+    const counts = new Map();
+
+    for (const member of room.members) {
+      const base = member.name || "Stranger";
+      const seen = (counts.get(base) ?? 0) + 1;
+      counts.set(base, seen);
+      member.handle = seen === 1 ? base : `${base} ${seen}`;
+    }
+  }
+
+  publishRoom(room) {
+    const roster = room.members.map(({ id, code, name, handle }) => ({
+      id,
+      code,
+      name,
+      handle,
+    }));
+
+    for (const member of room.members) {
+      if (member.bot) continue;
+      sendJson(member.ws, {
+        t: "room",
+        id: room.id,
+        you: member.id,
+        members: roster,
+      });
+    }
+  }
+
+  /* ---------------------------------------------------------------- relay */
+
+  message(member, raw) {
+    const room = this.roomOf(member);
+    if (!room) return;
+
+    const text = normalizeMessage(raw);
+    if (!text) return;
+
+    this.broadcastToRoom(
+      room,
+      {
+        t: "msg",
+        from: member.id,
+        m: text,
+        code: member.code,
+        name: member.name,
+        handle: member.handle,
+      },
+      member.id,
+    );
+
+    this.maybeBotReply(room, member);
+  }
+
+  typing(member, on) {
+    const room = this.roomOf(member);
+    if (!room) return;
+
+    this.broadcastToRoom(
+      room,
+      { t: on ? "typing" : "stop", from: member.id },
+      member.id,
+    );
+  }
+
+  broadcastToRoom(room, payload, exceptId) {
+    for (const member of room.members) {
+      if (member.bot || member.id === exceptId) continue;
+      sendJson(member.ws, payload);
+    }
+  }
+
+  leaveRoom(member) {
+    const room = this.roomOf(member);
+    if (!room) {
+      member.state = "idle";
+      member.roomId = null;
+      return;
+    }
+
+    room.members = room.members.filter((entry) => entry.id !== member.id);
+
+    this.broadcastToRoom(room, {
+      t: "member-left",
+      id: member.id,
+      code: member.code,
+      name: member.name,
+      handle: member.handle,
+    });
+
+    member.state = "idle";
+    member.roomId = null;
+
+    if (room.members.some((entry) => !entry.bot)) {
+      this.publishRoom(room);
+    } else {
+      this.destroyRoom(room);
+    }
+  }
+
+  roomOf(member) {
+    if (!member.roomId) return null;
+    return this.rooms.get(member.roomId) ?? null;
+  }
+
+  destroyRoom(room) {
+    for (const timer of room.timers) clearTimeout(timer);
+    room.timers.clear();
+    this.rooms.delete(room.id);
+  }
+
+  schedule(room, delay, callback) {
+    const timer = setTimeout(() => {
+      room.timers.delete(timer);
+      if (this.rooms.get(room.id) !== room) return;
+      callback();
+    }, delay);
+
+    room.timers.add(timer);
+  }
+
+  /* ----------------------------------------------------------------- bots */
+
+  isSoloRoom(room) {
+    return room.members.filter((member) => !member.bot).length === 1;
+  }
+
+  startBots(room) {
+    const bots = room.members.filter((member) => member.bot);
+    if (bots.length === 0) return;
+
+    // Every bot seat greets on a staggered schedule so a new room visibly has
+    // four people in it.
+    shuffle(bots).forEach((bot, index) => {
+      const delay = randomBetween(900, 2_100) + index * randomBetween(600, 1_300);
+      this.schedule(room, delay, () => {
+        const lines = BOT_GREETINGS.map((line) =>
+          line.replace("{country}", bot.name),
+        );
+        this.botSpeak(room, bot, lines);
+      });
+    });
+
+    if (this.isSoloRoom(room)) {
+      this.schedule(room, randomBetween(5_500, 8_500), () =>
+        this.botChatter(room),
+      );
+      this.schedule(room, BOT_ROOM_LIMIT_MS, () => this.endSoloRoom(room));
+    }
+  }
+
+  botChatter(room) {
+    if (room.ending || !this.isSoloRoom(room)) return;
+
+    const bots = room.members.filter((member) => member.bot);
+    if (bots.length === 0) return;
+
+    // Avoid the same bot speaking twice in a row where possible, so the room
+    // reads like a conversation rather than a monologue.
+    const candidates = bots.filter((bot) => bot.id !== room.lastBotId);
+    const bot = pick(candidates.length > 0 ? candidates : bots);
+
+    this.botSpeak(room, bot, pick([BOT_OPENERS, BOT_REPLIES]));
+
+    this.schedule(room, randomBetween(3_500, 6_000), () =>
+      this.botChatter(room),
+    );
+  }
+
+  maybeBotReply(room, member) {
+    const bots = room.members.filter((entry) => entry.bot);
+    if (bots.length === 0) return;
+
+    if (!this.isSoloRoom(room)) {
+      // With two or more real people the bots only occasionally join in.
+      if (Math.random() > 0.35) return;
+
+      const now = Date.now();
+      const bot = pick(bots);
+      if (now - (room.lastReplyAt.get(bot.id) ?? 0) < 4_500) return;
+      room.lastReplyAt.set(bot.id, now);
+
+      this.schedule(room, randomBetween(900, 2_400), () =>
+        this.botSpeak(room, bot, BOT_REPLIES),
+      );
+      return;
+    }
+
+    room.ignoredStreak += 1;
+
+    const forced = room.ignoredStreak >= 2;
+    if (!forced && Math.random() > 0.5) return;
+
+    const now = Date.now();
+    const eligible = bots.filter(
+      (bot) => now - (room.lastReplyAt.get(bot.id) ?? 0) >= 4_500,
+    );
+    if (!forced && eligible.length === 0) return;
+
+    const bot = pick(eligible.length > 0 ? eligible : bots);
+    room.lastReplyAt.set(bot.id, now);
+    room.ignoredStreak = 0;
+
+    this.schedule(room, randomBetween(900, 2_400), () =>
+      this.botSpeak(room, bot, BOT_REPLIES),
+    );
+  }
+
+  botSpeak(room, bot, lines) {
+    if (this.rooms.get(room.id) !== room) return;
+
+    this.broadcastToRoom(room, { t: "typing", from: bot.id });
+
+    this.schedule(room, randomBetween(600, 1_300), () => {
+      this.broadcastToRoom(room, { t: "stop", from: bot.id });
+      this.emitBotMessage(room, bot, this.pickLine(lines));
+    });
+  }
+
+  emitBotMessage(room, bot, text) {
+    this.broadcastToRoom(room, {
+      t: "msg",
+      from: bot.id,
+      m: text,
+      code: bot.code,
+      name: bot.name,
+      handle: bot.handle,
+    });
+    room.lastBotId = bot.id;
+  }
+
+  pickLine(lines) {
+    const fresh = lines.filter(
+      (line) => !this.usedLines.has(line.toLowerCase()),
+    );
+    const pool = fresh.length > 0 ? fresh : lines;
+    const line = pick(pool);
+
+    this.usedLines.add(line.toLowerCase());
+    if (this.usedLines.size > 5_000) this.usedLines.clear();
+
+    return line;
+  }
+
+  /**
+   * Solo rooms end after one minute: a bot says goodbye, the bots leave one by
+   * one, and the remaining visitor is requeued into a fresh room.
+   */
+  endSoloRoom(room) {
+    if (room.ending || !this.isSoloRoom(room)) return;
+    room.ending = true;
+
+    const bots = room.members.filter((member) => member.bot);
+    const real = room.members.find((member) => !member.bot);
+    if (bots.length === 0 || !real) return;
+
+    this.botSpeak(room, bots[0], BOT_GOODBYES);
+
+    let delay = 1_600;
+    for (const bot of bots) {
+      this.schedule(room, delay, () => {
+        if (this.rooms.get(room.id) !== room) return;
+
+        room.members = room.members.filter((entry) => entry.id !== bot.id);
+        this.broadcastToRoom(room, {
+          t: "member-left",
+          id: bot.id,
+          code: bot.code,
+          name: bot.name,
+          handle: bot.handle,
+        });
+      });
+      delay += 650;
+    }
+
+    this.schedule(room, delay + 400, () => {
+      if (this.rooms.get(room.id) !== room) return;
+
+      room.members = room.members.filter((entry) => entry.id !== real.id);
+      real.state = "idle";
+      real.roomId = null;
+      this.destroyRoom(room);
+      this.enqueue(real, READY_EARLY_MS);
+    });
+  }
+}

@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Local secrets — never commit these
+.dev.vars
+.env
+.env.*
+!.env.example
+
+# Build output
+.next/
+out/
+dist/
+.edgeone/
+*.tsbuildinfo
+
+# Tooling caches
+.wrangler/
+coverage/
+*.log
+
+# OS noise
+.DS_Store
+Thumbs.db
