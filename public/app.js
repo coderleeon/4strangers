@@ -25,6 +25,10 @@ const config = {
 // Reconnect backoff after an unexpected socket close.
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
+// A browser can leave a WebSocket stuck in CONNECTING for a long time when the
+// proxy never answers. Without this, the UI would sit on "Connecting…" forever.
+const CONNECT_TIMEOUT_MS = 8000;
+const RETRY_VISIBLE_AFTER = 2;
 
 const dom = {
   landing: document.getElementById("screen-landing"),
@@ -278,6 +282,8 @@ class ChatClient {
 
     this.reconnectAttempts = 0;
     this.reconnectTimer = null;
+    this.connectTimer = null;
+    this.failures = 0;
   }
 
   start() {
@@ -298,7 +304,10 @@ class ChatClient {
     this.status = "connecting";
     this.actionMode = "idle";
     this.live = false;
-    this.hint = "Looking for someone…";
+    this.hint =
+      this.failures >= RETRY_VISIBLE_AFTER
+        ? "Can’t reach the chat server. Retrying…"
+        : "Connecting…";
     this.nextConfirm = false;
     if (!keepMessages) {
       this.messages = [];
@@ -318,18 +327,32 @@ class ChatClient {
     try {
       socket = new WebSocket(url);
     } catch {
-      this.status = "closed";
-      this.hint = "Connection lost. Reconnecting…";
+      this.failures += 1;
+      this.status = "connecting";
+      this.hint =
+        this.failures >= RETRY_VISIBLE_AFTER
+          ? "Can’t reach the chat server. Retrying…"
+          : "Connection lost. Reconnecting…";
       this.render();
       this.scheduleReconnect();
       return;
     }
 
     this.ws = socket;
+    this.clearConnectTimer();
+    this.connectTimer = setTimeout(() => {
+      this.connectTimer = null;
+      if (this.ws !== socket) return;
+      if (socket.readyState !== WebSocket.CONNECTING) return;
+      // Abandon a handshake that the proxy never answered, then retry.
+      this.socketDown(socket);
+    }, CONNECT_TIMEOUT_MS);
 
     socket.addEventListener("open", () => {
       if (this.ws !== socket || this.destroyed) return;
+      this.clearConnectTimer();
       this.reconnectAttempts = 0;
+      this.failures = 0;
       this.status = "waiting";
       this.actionMode = "idle";
       this.hint = "Looking for someone…";
@@ -353,18 +376,7 @@ class ChatClient {
 
     socket.addEventListener("close", () => {
       if (this.ws !== socket || this.destroyed) return;
-      this.ws = null;
-      this.clearTimers();
-      this.clearTypingPeers();
-      this.typingSent = false;
-      this.lastTypingPingAt = 0;
-      this.resetRoomState();
-      this.status = "closed";
-      this.actionMode = "idle";
-      this.live = false;
-      this.hint = "Connection lost. Reconnecting…";
-      this.render();
-      this.scheduleReconnect();
+      this.socketDown(socket);
     });
 
     socket.addEventListener("error", () => {
@@ -412,6 +424,40 @@ class ChatClient {
     this.reconnectTimer = null;
   }
 
+  clearConnectTimer() {
+    if (!this.connectTimer) return;
+    clearTimeout(this.connectTimer);
+    this.connectTimer = null;
+  }
+
+  /**
+   * One path for "the socket is gone" (close event, failed constructor, or a
+   * handshake the network never answered). Keeps the hint honest and always
+   * schedules the retry.
+   */
+  socketDown(socket) {
+    if (this.destroyed) return;
+    if (socket && this.ws !== socket) return;
+
+    this.ws = null;
+    this.clearConnectTimer();
+    this.failures += 1;
+    this.clearTimers();
+    this.clearTypingPeers();
+    this.typingSent = false;
+    this.lastTypingPingAt = 0;
+    this.resetRoomState();
+    this.status = "connecting";
+    this.actionMode = "idle";
+    this.live = false;
+    this.hint =
+      this.failures >= RETRY_VISIBLE_AFTER
+        ? "Can’t reach the chat server. Retrying…"
+        : "Connection lost. Reconnecting…";
+    this.render();
+    this.scheduleReconnect();
+  }
+
   moveOn() {
     this.stopTypingPing();
     this.clearTypingPeers();
@@ -441,6 +487,8 @@ class ChatClient {
       return;
     }
 
+    this.clearReconnectTimer();
+    this.failures = 0;
     this.messages = [];
     this.messagesVersion += 1;
     this.renderedMessagesVersion = -1;
@@ -521,6 +569,7 @@ class ChatClient {
     this.destroyed = true;
     this.stopOnlineTicker();
     this.clearReconnectTimer();
+    this.clearConnectTimer();
     this.clearTimers();
     this.clearTypingPeers();
     this.closeSocket();
@@ -837,7 +886,10 @@ class ChatClient {
     );
     if (hasHint) dom.hintText.textContent = this.hint;
 
-    const canRetry = this.status === "closed" || this.status === "busy";
+    const canRetry =
+      this.status === "closed" ||
+      this.status === "busy" ||
+      this.failures >= RETRY_VISIBLE_AFTER;
     dom.retry.hidden = !canRetry;
 
     this.renderTyping();

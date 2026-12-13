@@ -170,6 +170,11 @@ What is implemented:
 - **Frontend backoff:** on an unexpected close, the page reconnects after
   1 s, then 2 s, 4 s, 8 s, capped at 15 s, with jitter. The attempt counter
   resets on a successful open. Clicking Retry reconnects immediately.
+- **Honest connection states:** a hung proxy handshake is abandoned after 8 s
+  (`CONNECT_TIMEOUT_MS`) instead of leaving the page on “Connecting…” forever.
+  After two failed attempts the hint says the server is unreachable and the
+  Retry button becomes visible, so a visitor is never stuck on a message that
+  claims a room is being found when no socket exists.
 - **Reconnect is a re-join.** The new socket enters the gather window again.
   The old room continues for everyone else and shows a `member-left` notice,
   exactly like the Cloudflare build. Preserving the seat across a reconnect

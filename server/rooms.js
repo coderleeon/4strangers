@@ -23,6 +23,12 @@ const MAX_FRAME_BYTES = 8_192;
 const BOT_ROOM_LIMIT_MS = 60_000;
 /** A requeued visitor gets a short head start so a fresh room forms ASAP. */
 const READY_EARLY_MS = 900;
+/**
+ * The crowd number is cosmetic (the UI simulates its own), so telling every
+ * socket about every connect is pure fan-out: with N sockets, each join costs
+ * N frames. Coalescing to one pass per interval keeps a busy lobby cheap.
+ */
+const ONLINE_BROADCAST_MS = 2_000;
 
 const BOT_COUNTRIES = [
   ["IN", "India"],
@@ -366,6 +372,7 @@ export class Lobby {
     /** Everyone waiting for a room, oldest first. */
     this.waiting = [];
     this.formationTimer = null;
+    this.onlineTimer = null;
     /** Lowercased bot lines already sent, so bots never repeat themselves. */
     this.usedLines = new Set();
   }
@@ -381,6 +388,7 @@ export class Lobby {
     this.sockets.add(ws);
 
     sendJson(ws, { t: "country", code: member.code, name: member.name });
+    sendJson(ws, { t: "online", count: this.onlineCount() });
     this.broadcastOnline();
 
     return member;
@@ -449,6 +457,16 @@ export class Lobby {
   }
 
   broadcastOnline() {
+    // Coalesce: a bed of reconnecting tabs must not become an O(N²) storm.
+    if (this.onlineTimer) return;
+    this.onlineTimer = setTimeout(() => {
+      this.onlineTimer = null;
+      this.flushOnline();
+    }, ONLINE_BROADCAST_MS);
+  }
+
+  flushOnline() {
+    if (this.sockets.size === 0) return;
     const payload = { t: "online", count: this.onlineCount() };
     for (const ws of this.sockets) sendJson(ws, payload);
   }

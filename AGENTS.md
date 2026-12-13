@@ -167,8 +167,8 @@ Behavior:
 - `next` removes the clicker from the room, sends `member-left` to the others,
   and immediately requeues the clicker. The room continues for everyone else.
 - A close or socket error sends `member-left` to the remaining members.
-- `online` is broadcast to every connected socket whenever a socket opens or
-  closes. This is O(connections) per event; acceptable for this scale. The
+- `online` is sent to a new socket as soon as it connects and then broadcast to
+  everyone at most once every 2 seconds (coalesced). The frame is cosmetic — the
   frontend deliberately ignores the real count and shows a simulated figure
   between 20,001 and 98,999 that re-rolls every 3–6.5 seconds.
 - Handles are country names (`India`, `Brazil`); duplicates in the same room get

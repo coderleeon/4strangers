@@ -334,6 +334,8 @@ async function handleHttp(request, response) {
         botEngine: "roast-v1",
         rooms: lobby.rooms.size,
         online: lobby.onlineCount(),
+        rssMb: Math.round(process.memoryUsage().rss / 1_048_576),
+        uptimeSec: Math.round(process.uptime()),
         now: Date.now(),
       },
       request,
