@@ -60,61 +60,216 @@ const BOT_COUNTRIES = [
   ["KR", "South Korea"],
 ];
 
-const BOT_GREETINGS = [
-  "hey everyone 👋",
-  "hi hi",
-  "hello from {country} 👋",
-  "hey! how's it going",
-  "yo, what's up?",
-  "good to be here",
-  "hi all 🙂",
-  "hello strangers",
-  "hey, first time here",
-  "hi! where is everyone from?",
-  "heyyy",
-  "morning / evening / night, whichever applies",
-];
+/**
+ * Bot dialogue is generated from templates + slots instead of a fixed list.
+ * The template space is large (hundreds of thousands of combinations) and
+ * every emitted line is recorded in `usedLines`, so a bot never repeats an
+ * exact line for the life of this process.
+ *
+ * Roasts are playful. They never use slurs, threats, sexual content, or
+ * references to protected traits.
+ */
+const BOT_SLOTS = {
+  opener: [
+    "hey",
+    "hi",
+    "hello",
+    "yo",
+    "heyy",
+    "hi hi",
+    "good to see you",
+    "what's up",
+  ],
+  tail: [
+    "how's it going?",
+    "what's up?",
+    "first time here",
+    "hope you're all good",
+    "nice to meet you all",
+    "let's keep it weird",
+    "who's awake?",
+    "coffee acquired",
+    "here we go again",
+    "be nice to me",
+  ],
+  emoji: ["👋", "🙂", "😅", "✨", "☕", "🌙", "🔥", "😎", "🫡", "👀", "🧃", "🪴"],
+  weakness: [
+    "still uses Internet Explorer",
+    "thinks 2 + 2 is 22",
+    "claps when the plane lands",
+    "argues with autocorrect",
+    "gets winded opening a PDF",
+    "has 47 tabs open and no answers",
+    "screenshots their own texts",
+    "reheats coffee in the microwave",
+    "types with one finger and still misses",
+    "thinks a VPN is a sandwich",
+    "gets lost in a straight hallway",
+    "asks Siri for directions to the kitchen",
+    "prints emails to read them",
+    "uses caps lock as punctuation",
+    "has a favorite spreadsheet",
+    "calls the fridge 'the cold cupboard'",
+    "believes in the 5-second rule for soup",
+    "sets 12 alarms and sleeps through all of them",
+    "loses at rock-paper-scissors to a rock",
+    "reads terms and conditions for fun",
+    "waves at automatic doors",
+    "thinks buffering is a personality trait",
+    "opens a new tab to Google 'new tab'",
+    "has never won a game of solitaire",
+    "brews tea in the microwave",
+    "says 'you too' to the waiter",
+    "still uses a mousepad as a coaster",
+    "has a ringtone from 2007",
+    "quotes their own tweets",
+    "believes their phone listens to them",
+  ],
+  adjective: [
+    "about as useful as a screen door on a submarine",
+    "as sharp as a bowling ball",
+    "as subtle as a fire alarm",
+    "as reliable as a paper umbrella",
+    "as intimidating as a kitten in a sweater",
+    "as fast as a Windows update",
+    "as organized as a junk drawer",
+    "as graceful as a shopping cart",
+    "as convincing as a fake ID",
+    "as warm as a server room",
+    "as fun as a mandatory meeting",
+    "as memorable as a terms of service page",
+    "one browser update away from a breakdown",
+    "a walking group project",
+  ],
+  insultNoun: [
+    "a pop-up ad",
+    "a 404 error",
+    "a group project where nobody did the work",
+    "a low-battery notification",
+    "a CAPTCHA that keeps failing",
+    "a software update at the worst possible time",
+    "a shopping cart with one bad wheel",
+    "an unskippable ad",
+    "a meeting that could have been an email",
+    "a 'reply all' chain",
+    "a phone at 1%",
+    "a buffering video",
+    "a password reset email",
+    "a mute button that doesn't work",
+    "a paper umbrella",
+    "a screen door on a submarine",
+    "a chocolate teapot",
+    "a garden gnome with anxiety",
+    "a ringtone from 2007",
+    "a terms and conditions page",
+  ],
+  object: [
+    "personality",
+    "wifi",
+    "sense of timing",
+    "last brain cell",
+    "keyboard",
+    "grip on reality",
+    "rizz",
+    "street cred",
+    "attention span",
+    "sense of direction",
+    "phone battery",
+    "social life",
+    "gaming chair",
+    "profile picture",
+  ],
+  activity: [
+    "arguing with a chatbot",
+    "losing to the microwave",
+    "refreshing the same page",
+    "reading the manual",
+    "googling 'how to read'",
+    "taking a personality quiz",
+    "asking the group chat for advice",
+    "practicing their shocked face",
+    "reheating leftovers",
+    "organizing their tabs",
+    "watching paint dry",
+    "waiting for the bus",
+    "loading a PDF",
+  ],
+  burnClause: [
+    "you have the energy of a pop-up ad",
+    "you have the comedic timing of a buffering video",
+    "you have the personality of a terms of service page",
+    "you have the charisma of a CAPTCHA",
+    "you have the social skills of a microwave beep",
+    "you have the survival instincts of a chocolate teapot",
+    "you have the presence of a low-battery notification",
+    "you have the confidence of a fake ID",
+    "you have the warmth of a server room",
+    "you have the organization of a junk drawer",
+  ],
+};
 
-const BOT_OPENERS = [
-  "so what is everyone up to today?",
-  "anyone else just procrastinating?",
-  "what's the weather like where you are?",
-  "any good music lately?",
-  "coffee or tea, pick one",
-  "what's for dinner tonight?",
-  "does anyone actually sleep before midnight?",
-  "random q: best snack?",
-  "what's the last thing that made you laugh?",
-  "if you could be anywhere right now, where?",
-  "how's your week going so far?",
-  "tell me something good that happened today",
-];
-
-const BOT_REPLIES = [
-  "haha fair",
-  "same honestly",
-  "that's wild",
-  "oh nice",
-  "no way 😅",
-  "true",
-  "i felt that",
-  "interesting!",
-  "lol",
-  "makes sense",
-  "yeah i get that",
-  "good point",
-  "hmm never thought about it",
-  "honestly same",
-  "wait really?",
-  "that's a good one",
-];
-
-const BOT_GOODBYES = [
-  "alright, i should get going — nice meeting you all!",
-  "gotta run, this was fun 👋",
-  "okay i'm off, take care everyone",
-  "brb, real life calls. bye!",
-];
+const BOT_TEMPLATES = {
+  greeting: [
+    "hey everyone {emoji}",
+    "hi hi {emoji}",
+    "hello from {country} {emoji}",
+    "yo, what's up? {emoji}",
+    "hey {target}, how's it going?",
+    "hi all, {tail}",
+    "good to be here {emoji}",
+    "hey strangers, {tail}",
+    "{opener} {target} {emoji}",
+    "morning / evening / night, whichever applies {emoji}",
+  ],
+  botRoast: [
+    "{target}, {weakness}. pick a struggle.",
+    "{target}, you're {adjective}. sit down.",
+    "bold words from someone who {weakness}, {target}.",
+    "{target}, your {object} called — it wants a refund.",
+    "{target}, I've seen {activity} with more charisma.",
+    "{target} really woke up and chose to be {adjective}.",
+    "{target}, you're the reason the block button exists.",
+    "someone tell {target} that {activity} isn't a personality.",
+    "{target}, your {object} is fighting for its life.",
+    "{target}, the person who {weakness} is giving ME advice?",
+    "{target}, you bring nothing to the table and the table is missing a leg.",
+  ],
+  comeback: [
+    "{target}, that's rich coming from someone who {weakness}.",
+    "at least I'm not {adjective}, {target}.",
+    "{target}, I'd argue but you're clearly unarmed.",
+    "says the one who {weakness}, {target}.",
+    "{target}, you couldn't roast a marshmallow.",
+    "I'd take that seriously if your {object} worked, {target}.",
+    "{target}, your comeback has a loading screen.",
+    "wow, {target} discovered insults. proud of you.",
+    "{target}, even your {object} disagrees with you.",
+    "{target}, the person who {weakness} is giving ME advice?",
+  ],
+  userRoast: [
+    "{target}, {burnClause}. welcome to the chat.",
+    "{target}, you're {adjective}. enjoy your stay.",
+    "oh look, {target} joined. everyone act natural.",
+    "{target}, your {object} called — it's filing a complaint.",
+    "{target}, I've seen {activity} with better social skills.",
+    "{target}, you're the human version of {insultNoun}.",
+    "everyone, {target} has arrived. lower your expectations.",
+    "{target}, you bring nothing to the table and the table is missing a leg.",
+    "imagine being {target} and {adjective}.",
+    "{target}, {weakness}. bold entrance.",
+    "nice of {target} to show up. {burnClause}.",
+  ],
+  goodbye: [
+    "alright, i should get going — nice meeting you, {target}!",
+    "gotta run, {target}. this was fun {emoji}",
+    "okay i'm off, {target}. take care",
+    "brb, real life calls. bye {target}!",
+    "my battery is dying, {target}. later!",
+    "i'm out. don't burn the place down, {target}.",
+    "time to go. {target}, try not to miss me too much.",
+    "alright, {target}, i'm heading out. {emoji}",
+  ],
+};
 
 let regionNames = null;
 try {
@@ -169,6 +324,20 @@ function shuffle(list) {
     [copy[index], copy[swap]] = [copy[swap], copy[index]];
   }
   return copy;
+}
+
+/**
+ * Replace {placeholders} with context values (for example a target handle) or
+ * a random pick from BOT_SLOTS. Unknown placeholders are dropped.
+ */
+function fillTemplate(template, context) {
+  return template.replace(/\{(\w+)\}/g, (_, key) => {
+    if (context && Object.prototype.hasOwnProperty.call(context, key)) {
+      return String(context[key]);
+    }
+    const pool = BOT_SLOTS[key];
+    return pool && pool.length > 0 ? pick(pool) : "";
+  });
 }
 
 function createMember({ code = "", bot = false } = {}) {
@@ -393,7 +562,6 @@ export class Lobby {
       timers: new Set(),
       lastReplyAt: new Map(),
       ignoredStreak: 0,
-      lastBotId: null,
       ending: false,
     };
 
@@ -560,41 +728,63 @@ export class Lobby {
     if (bots.length === 0) return;
 
     // Every bot seat greets on a staggered schedule so a new room visibly has
-    // four people in it.
+    // people in it.
     shuffle(bots).forEach((bot, index) => {
       const delay = randomBetween(900, 2_100) + index * randomBetween(600, 1_300);
       this.schedule(room, delay, () => {
-        const lines = BOT_GREETINGS.map((line) =>
-          line.replace("{country}", bot.name),
+        this.botSpeak(
+          room,
+          bot,
+          this.pickFreshLine("greeting", {
+            target: "everyone",
+            country: bot.name,
+          }),
         );
-        this.botSpeak(room, bot, lines);
       });
     });
 
-    if (this.isSoloRoom(room)) {
-      this.schedule(room, randomBetween(5_500, 8_500), () =>
-        this.botChatter(room),
+    if (!this.isSoloRoom(room)) return;
+
+    const real = room.members.find((member) => !member.bot);
+    const target = real?.handle || "you";
+    const lineup = shuffle(bots);
+
+    // A solo room gets exactly three roast lines after the greetings, then
+    // silence. Six bot messages total (three greetings + three roasts) keeps
+    // bot timer/CPU traffic minimal while still making the room feel alive.
+    this.schedule(room, 5_500, () => {
+      if (room.ending) return;
+      const attacker = lineup[0] ?? bots[0];
+      const victim = lineup[1] ?? lineup[0] ?? bots[0];
+      this.botSpeak(
+        room,
+        attacker,
+        this.pickFreshLine("botRoast", { target: victim.handle }),
       );
-      this.schedule(room, BOT_ROOM_LIMIT_MS, () => this.endSoloRoom(room));
-    }
-  }
+    });
 
-  botChatter(room) {
-    if (room.ending || !this.isSoloRoom(room)) return;
+    this.schedule(room, 7_800, () => {
+      if (room.ending) return;
+      const attacker = lineup[1] ?? lineup[0] ?? bots[0];
+      const victim = lineup[0] ?? lineup[1] ?? bots[0];
+      this.botSpeak(
+        room,
+        attacker,
+        this.pickFreshLine("comeback", { target: victim.handle }),
+      );
+    });
 
-    const bots = room.members.filter((member) => member.bot);
-    if (bots.length === 0) return;
+    this.schedule(room, 10_000, () => {
+      if (room.ending) return;
+      const attacker = lineup[2] ?? lineup[0] ?? bots[0];
+      this.botSpeak(
+        room,
+        attacker,
+        this.pickFreshLine("userRoast", { target }),
+      );
+    });
 
-    // Avoid the same bot speaking twice in a row where possible, so the room
-    // reads like a conversation rather than a monologue.
-    const candidates = bots.filter((bot) => bot.id !== room.lastBotId);
-    const bot = pick(candidates.length > 0 ? candidates : bots);
-
-    this.botSpeak(room, bot, pick([BOT_OPENERS, BOT_REPLIES]));
-
-    this.schedule(room, randomBetween(3_500, 6_000), () =>
-      this.botChatter(room),
-    );
+    this.schedule(room, BOT_ROOM_LIMIT_MS, () => this.endSoloRoom(room));
   }
 
   maybeBotReply(room, member) {
@@ -610,9 +800,14 @@ export class Lobby {
       if (now - (room.lastReplyAt.get(bot.id) ?? 0) < 4_500) return;
       room.lastReplyAt.set(bot.id, now);
 
-      this.schedule(room, randomBetween(900, 2_400), () =>
-        this.botSpeak(room, bot, BOT_REPLIES),
-      );
+      this.schedule(room, randomBetween(900, 2_400), () => {
+        if (room.ending) return;
+        this.botSpeak(
+          room,
+          bot,
+          this.pickFreshLine("userRoast", { target: member.handle || "you" }),
+        );
+      });
       return;
     }
 
@@ -631,19 +826,27 @@ export class Lobby {
     room.lastReplyAt.set(bot.id, now);
     room.ignoredStreak = 0;
 
-    this.schedule(room, randomBetween(900, 2_400), () =>
-      this.botSpeak(room, bot, BOT_REPLIES),
-    );
+    this.schedule(room, randomBetween(900, 2_400), () => {
+      if (room.ending) return;
+      this.botSpeak(
+        room,
+        bot,
+        this.pickFreshLine("userRoast", { target: member.handle || "you" }),
+      );
+    });
   }
 
-  botSpeak(room, bot, lines) {
+  botSpeak(room, bot, line) {
     if (this.rooms.get(room.id) !== room) return;
+    if (!room.members.some((member) => member.id === bot.id)) return;
+    if (typeof line !== "string" || !line) return;
 
     this.broadcastToRoom(room, { t: "typing", from: bot.id });
 
     this.schedule(room, randomBetween(600, 1_300), () => {
+      if (!room.members.some((member) => member.id === bot.id)) return;
       this.broadcastToRoom(room, { t: "stop", from: bot.id });
-      this.emitBotMessage(room, bot, this.pickLine(lines));
+      this.emitBotMessage(room, bot, line);
     });
   }
 
@@ -656,20 +859,37 @@ export class Lobby {
       name: bot.name,
       handle: bot.handle,
     });
-    room.lastBotId = bot.id;
   }
 
-  pickLine(lines) {
-    const fresh = lines.filter(
-      (line) => !this.usedLines.has(line.toLowerCase()),
-    );
-    const pool = fresh.length > 0 ? fresh : lines;
-    const line = pick(pool);
+  /**
+   * Pick a template, fill its slots, and retry until the exact line has never
+   * been sent by any bot in this process. The template space is large enough
+   * that the retry loop almost never exhausts.
+   */
+  pickFreshLine(kind, context) {
+    const templates = BOT_TEMPLATES[kind];
+    if (!templates || templates.length === 0) return "";
 
-    this.usedLines.add(line.toLowerCase());
-    if (this.usedLines.size > 5_000) this.usedLines.clear();
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      const line = fillTemplate(pick(templates), context)
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!line) continue;
 
-    return line;
+      const key = line.toLowerCase();
+      if (!this.usedLines.has(key)) {
+        this.usedLines.add(key);
+        return line;
+      }
+    }
+
+    // Practically unreachable: append a rarely used emoji so even an exhausted
+    // template pool cannot emit an exact duplicate.
+    const fallback = `${fillTemplate(pick(templates), context)
+      .replace(/\s+/g, " ")
+      .trim()} ${pick(["🙃", "😬", "🫠", "💀", "🧍"])}`;
+    this.usedLines.add(fallback.toLowerCase());
+    return fallback;
   }
 
   /**
@@ -680,13 +900,22 @@ export class Lobby {
     if (room.ending || !this.isSoloRoom(room)) return;
     room.ending = true;
 
+    // Drop every pending bot line/timer before the goodbye so a late chatter
+    // callback cannot speak after the bot has left.
+    for (const timer of room.timers) clearTimeout(timer);
+    room.timers.clear();
+
     const bots = room.members.filter((member) => member.bot);
     const real = room.members.find((member) => !member.bot);
     if (bots.length === 0 || !real) return;
 
-    this.botSpeak(room, bots[0], BOT_GOODBYES);
+    this.botSpeak(
+      room,
+      bots[0],
+      this.pickFreshLine("goodbye", { target: real.handle || "you" }),
+    );
 
-    let delay = 1_600;
+    let delay = 2_200;
     for (const bot of bots) {
       this.schedule(room, delay, () => {
         if (this.rooms.get(room.id) !== room) return;

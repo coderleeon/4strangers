@@ -331,6 +331,7 @@ async function handleHttp(request, response) {
         service: "4strangers",
         roomSize: ROOM_SIZE,
         verification: verificationEnabled(),
+        botEngine: "roast-v1",
         rooms: lobby.rooms.size,
         online: lobby.onlineCount(),
         now: Date.now(),

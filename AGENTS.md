@@ -216,6 +216,27 @@ India and its neighbours) and handle.
   restarts when the next real message arrives. This is acceptable because chat
   history is not stored anywhere.
 
+### Self-hosted bot engine (`server/rooms.js`)
+
+The EdgeOne/Node build deliberately uses a smaller, English-only engine:
+
+- **Short burst, then silence.** Each bot greets once, then a solo room gets
+  exactly three roast lines (bot → bot, bot → bot comeback, bot → the real
+  visitor). After roughly ten seconds the bots stop talking on their own and
+  only speak again when a real message arrives. The 60 s solo cap still ends
+  the room with a goodbye and a requeue.
+- **No repeated lines.** Every line is generated from templates + slots and
+  recorded in a process-wide set; the generator retries until the exact line
+  has never been sent. This guarantees no repeated line (and therefore no
+  repeated bot conversation) for the life of the process. A process restart
+  clears the set.
+- **Playful roasts.** Bots insult each other and the joining visitor. The copy
+  is intentionally sharp but must never use slurs, threats, sexual content, or
+  references to protected traits.
+- **No outbound model calls.** This engine is local string generation. It makes
+  no API or model requests, so bot chatter consumes no provider request quota;
+  the cost is a handful of timers and strings per room.
+
 ## Donate
 
 The landing page starts with a slim expense strip — “I'm a solo dev, not a

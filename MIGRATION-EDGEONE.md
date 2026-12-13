@@ -189,7 +189,7 @@ shared state, which EdgeOne KV does not provide.
 | Socket limit | Edge limit | OS/file-descriptor limit of the host |
 | Restart | Object rehydrates from attachments | Rooms are lost; clients reconnect |
 | Country | `request.cf.country` | `cf-ipcountry` / `x-country-code` header, else "Stranger" |
-| Bots | 191 countries, multilingual templates | 33 countries, English greeting/chat pools |
+| Bots | 191 countries, multilingual templates | 33 countries, short English roast burst, unique lines |
 | 60 s solo cap | Yes | Yes |
 | Scale | Horizontal | Vertical only (one instance) |
 
