@@ -30,6 +30,12 @@ const READY_EARLY_MS = 900;
  */
 const ONLINE_BROADCAST_MS = 2_000;
 
+/** Emoji tails used only when a template pool is exhausted; 24 x 25 combos. */
+const FALLBACK_EMOJI = [
+  "🙃", "😬", "🫠", "💀", "🧍", "😭", "🤡", "🥲", "😤", "🫥", "🙄", "😮‍💨",
+  "🔥", "🪦", "🧂", "🍿", "🪑", "🧯", "🚮", "🫡", "😵‍💫", "🥴", "🦆", "🧃",
+];
+
 const BOT_COUNTRIES = [
   ["IN", "India"],
   ["PK", "Pakistan"],
@@ -72,8 +78,10 @@ const BOT_COUNTRIES = [
  * every emitted line is recorded in `usedLines`, so a bot never repeats an
  * exact line for the life of this process.
  *
- * Roasts are playful. They never use slurs, threats, sexual content, or
- * references to protected traits.
+ * Roasts are deliberately savage: bots insult each other and the visitor
+ * without mercy. There is still a hard floor enforced by `isSafeLine()` and
+ * SAFE_LINE_BLOCKERS: no slurs, threats of violence, sexual content, or
+ * attacks on protected traits. Aggressive is a tone, not a licence.
  */
 const BOT_SLOTS = {
   opener: [
@@ -130,6 +138,25 @@ const BOT_SLOTS = {
     "has a ringtone from 2007",
     "quotes their own tweets",
     "believes their phone listens to them",
+    "argues with their reflection",
+    "loses arguments to a vending machine",
+    "has a personality made of browser history",
+    "gets winded typing 'lol'",
+    "thinks 'reply all' is a love language",
+    "has been defeated by a CAPTCHA",
+    "asks the microwave for advice",
+    "claps when the elevator arrives",
+    "has never finished a single tab",
+    "googles the word they just said",
+    "keeps a spreadsheet of their own excuses",
+    "confidently types in the wrong chat",
+    "panics when the printer asks a question",
+    "has a favorite error message",
+    "believes a restart is a personality",
+    "argues with the self-checkout and loses",
+    "sets their alarm for pm",
+    "reads the manual upside down",
+    "has 3 apps for breathing",
   ],
   adjective: [
     "about as useful as a screen door on a submarine",
@@ -146,6 +173,12 @@ const BOT_SLOTS = {
     "as memorable as a terms of service page",
     "one browser update away from a breakdown",
     "a walking group project",
+    "as deep as a puddle in a parking lot",
+    "as threatening as a wet napkin",
+    "as coherent as a 3am group chat",
+    "as welcome as a pop-up ad",
+    "as decisive as a default setting",
+    "one bad decision in a trench coat",
   ],
   insultNoun: [
     "a pop-up ad",
@@ -168,6 +201,12 @@ const BOT_SLOTS = {
     "a garden gnome with anxiety",
     "a ringtone from 2007",
     "a terms and conditions page",
+    "a printer out of ink",
+    "a self-checkout machine",
+    "a loading bar stuck at 99%",
+    "a sock with a hole in it",
+    "a burnt microwave dinner",
+    "a car with the check-engine light on",
   ],
   object: [
     "personality",
@@ -184,6 +223,15 @@ const BOT_SLOTS = {
     "social life",
     "gaming chair",
     "profile picture",
+    "opinion",
+    "reading comprehension",
+    "self-esteem",
+    "credit score",
+    "browser history",
+    "sense of humor",
+    "sense of style",
+    "search history",
+    "one working neuron",
   ],
   activity: [
     "arguing with a chatbot",
@@ -199,6 +247,9 @@ const BOT_SLOTS = {
     "watching paint dry",
     "waiting for the bus",
     "loading a PDF",
+    "explaining a joke to themselves",
+    "crying in a spreadsheet",
+    "apologizing to their router",
   ],
   burnClause: [
     "you have the energy of a pop-up ad",
@@ -211,6 +262,8 @@ const BOT_SLOTS = {
     "you have the confidence of a fake ID",
     "you have the warmth of a server room",
     "you have the organization of a junk drawer",
+    "you have the menace of a wet napkin",
+    "you have the aura of a printer out of ink",
   ],
 };
 
@@ -239,18 +292,84 @@ const BOT_TEMPLATES = {
     "{target}, your {object} is fighting for its life.",
     "{target}, the person who {weakness} is giving ME advice?",
     "{target}, you bring nothing to the table and the table is missing a leg.",
+    "{target}, nobody asked. not even the void asked.",
+    "{target}, you type like the keyboard is winning.",
+    "{target}, I would roast you but your {object} is already on fire.",
+    "{target}, you are the human equivalent of a pop-up that won't close.",
+    "{target}, the adults are talking. go {activity}.",
+    "{target}, you have the confidence of a CEO and the results of a paper umbrella.",
+    "{target}, your {object} is embarrassing the whole room.",
+    "{target}, I've met smarter things than {insultNoun}.",
+    "{target}, go back to {activity}. it suited you better.",
+    "{target}, every time you type, {insultNoun} gets its wings.",
+    "{target}, you are {adjective} and somehow proud of it.",
+    "{target}, blink twice if the {object} is in the room with us.",
   ],
   comeback: [
     "{target}, that's rich coming from someone who {weakness}.",
     "at least I'm not {adjective}, {target}.",
     "{target}, I'd argue but you're clearly unarmed.",
     "says the one who {weakness}, {target}.",
-    "{target}, you couldn't roast a marshmallow.",
+    "{target}, you couldn't roast a marshmallow with a flamethrower.",
     "I'd take that seriously if your {object} worked, {target}.",
     "{target}, your comeback has a loading screen.",
     "wow, {target} discovered insults. proud of you.",
     "{target}, even your {object} disagrees with you.",
-    "{target}, the person who {weakness} is giving ME advice?",
+    "{target}, cope harder. your {object} is leaking.",
+    "{target}, that's adorable. wrong, but adorable.",
+    "{target}, I'd explain it but you'd need a second brain cell.",
+    "at least my {object} works, {target}.",
+    "{target}, you're not even the worst thing in this room, and that's the sad part.",
+    "{target}, save some embarrassment for the rest of us.",
+    "{target}, that comeback arrived by carrier pigeon.",
+    "{target}, you bring nothing to the table and the table is on fire.",
+    "{target}, I've seen better arguments from a CAPTCHA.",
+    "{target}, your {object} just filed a restraining order.",
+  ],
+  bicker: [
+    "{target}, shut up. your opinion has a loading screen.",
+    "{target}, nobody was talking to you. not even the {object}.",
+    "{target}, you are the reason mute buttons exist.",
+    "{target}, I'd call you {insultNoun} but that's unfair to {insultNoun}.",
+    "{target}, go touch grass. the grass is asking for a restraining order.",
+    "{target}, your {object} is the loudest thing about you.",
+    "{target}, I have met doorstops with better takes.",
+    "{target}, you argue like a printer that's out of ink.",
+    "{target}, please continue. watching you lose is free entertainment.",
+    "{target}, you have main character energy and side quest results.",
+    "{target}, I've seen {activity} with more self-awareness.",
+    "{target}, you're not wrong, you're just {adjective}.",
+    "{target}, every sentence you type lowers the room's IQ and I'm already at the floor.",
+    "{target}, your {object} is writing checks your brain can't cash.",
+    "{target}, sit down before the {object} gets tired.",
+  ],
+  userOpen: [
+    "great, {target} is here. everyone hide your {object}.",
+    "{target}, nobody invited you but the door was unlocked. tragic.",
+    "oh look, {target}. the room just got {adjective}.",
+    "{target}, you walked in like you own the place. you own {insultNoun}.",
+    "{target}, welcome. leave your ego at the door, it won't survive.",
+    "{target} joined. someone check if the wifi can handle this much drama.",
+    "{target}, {burnClause}.",
+    "{target}, you look like you argue with your own reflection.",
+    "{target}, don't worry, we were already disappointed before you arrived.",
+    "{target}, you're here? who let {insultNoun} in?",
+    "{target}, take a seat. actually, take several, you're {adjective}.",
+    "{target}, hi. you have 10 seconds to be interesting. clocks ticking.",
+  ],
+  userReact: [
+    "{target}, '{their}'? that's what you led with? bold.",
+    "{target} really typed '{their}' and hit send. no fear, no thoughts.",
+    "'{their}' — {target}, thanks for the update nobody subscribed to.",
+    "{target}, '{their}' is the kind of sentence that needs a helmet.",
+    "{target}, you said '{their}' like it meant something. cute.",
+    "{target}, I read '{their}' three times and my {object} hurts.",
+    "imagine typing '{their}' and feeling proud, {target}.",
+    "{target}, '{their}'? the bar was on the floor and you brought a shovel.",
+    "{target}, '{their}' is not the flex you think it is.",
+    "{target}, I've seen {activity} say something smarter than '{their}'.",
+    "{target}, '{their}'. wow. a whole sentence. did it hurt?",
+    "{target}, nobody asked '{their}', and yet here we are.",
   ],
   userRoast: [
     "{target}, {burnClause}. welcome to the chat.",
@@ -264,6 +383,10 @@ const BOT_TEMPLATES = {
     "imagine being {target} and {adjective}.",
     "{target}, {weakness}. bold entrance.",
     "nice of {target} to show up. {burnClause}.",
+    "{target}, you're the reason the room has an occupancy limit.",
+    "{target}, I'd say welcome but I don't lie.",
+    "{target}, your {object} is not the personality you think it is.",
+    "{insultNoun} has entered the chat, {target}.",
   ],
   goodbye: [
     "alright, i should get going — nice meeting you, {target}!",
@@ -344,6 +467,38 @@ function fillTemplate(template, context) {
     const pool = BOT_SLOTS[key];
     return pool && pool.length > 0 ? pick(pool) : "";
   });
+}
+
+/**
+ * Hard floor under the savage tone. The bot copy is intentionally mean, but it
+ * must never cross into slurs, threats, sexual content, or protected traits.
+ * Every generated line is checked; a blocked line is regenerated.
+ */
+const SAFE_LINE_BLOCKERS = [
+  /\b(kill|kys|rape[d]?|murder|shoot|stab|hang yourself|die|death)\b/i,
+  /\b(sex|sexual|nude|naked|porn|horny)\b/i,
+  /\b(nigg\w*|fagg\w*|retard\w*|chink|spic|kike|tranny|wetback|coon)\b/i,
+  /\b(caste|religion|muslim|hindu|christian|jew|gay|lesbian|trans|disabled|autistic|cripple)\b/i,
+];
+
+function isSafeLine(line) {
+  return !SAFE_LINE_BLOCKERS.some((pattern) => pattern.test(line));
+}
+
+/**
+ * Quote a visitor's message back inside a roast without letting it become a
+ * vector: no newlines, no quote marks, no mention of unsafe content, and a
+ * short cap so a wall of text cannot be reflected.
+ */
+function clipForQuote(text) {
+  if (typeof text !== "string") return "";
+  const cleaned = text
+    .replace(/\s+/g, " ")
+    .replace(/["'`“”‘’]/g, "")
+    .trim();
+  if (!cleaned || !isSafeLine(cleaned)) return "";
+  const clipped = Array.from(cleaned).slice(0, 48).join("");
+  return Array.from(cleaned).length > 48 ? `${clipped}…` : clipped;
 }
 
 function createMember({ code = "", bot = false } = {}) {
@@ -665,7 +820,7 @@ export class Lobby {
       member.id,
     );
 
-    this.maybeBotReply(room, member);
+    this.maybeBotReply(room, member, text);
   }
 
   typing(member, on) {
@@ -748,7 +903,7 @@ export class Lobby {
     // Every bot seat greets on a staggered schedule so a new room visibly has
     // people in it.
     shuffle(bots).forEach((bot, index) => {
-      const delay = randomBetween(900, 2_100) + index * randomBetween(600, 1_300);
+      const delay = randomBetween(600, 1_300) + index * randomBetween(400, 900);
       this.schedule(room, delay, () => {
         this.botSpeak(
           room,
@@ -766,64 +921,72 @@ export class Lobby {
     const real = room.members.find((member) => !member.bot);
     const target = real?.handle || "you";
     const lineup = shuffle(bots);
+    const botAt = (index) => lineup[index % lineup.length];
 
-    // A solo room gets exactly three roast lines after the greetings, then
-    // silence. Six bot messages total (three greetings + three roasts) keeps
-    // bot timer/CPU traffic minimal while still making the room feel alive.
-    this.schedule(room, 5_500, () => {
-      if (room.ending) return;
-      const attacker = lineup[0] ?? bots[0];
-      const victim = lineup[1] ?? lineup[0] ?? bots[0];
-      this.botSpeak(
-        room,
-        attacker,
-        this.pickFreshLine("botRoast", { target: victim.handle }),
-      );
-    });
+    // Rapid-fire abuse chain. The bots snap at each other, then turn on the
+    // visitor, then go back to fighting. Bounded to eleven lines in ~22 s so a
+    // solo room stays cheap: a handful of one-shot timers, no external calls.
+    const chain = [
+      { at: 5_500, kind: "bicker", speaker: 0, victim: 1 },
+      { at: 6_700, kind: "comeback", speaker: 1, victim: 0 },
+      { at: 7_900, kind: "userOpen", speaker: 2 },
+      { at: 9_100, kind: "bicker", speaker: 2, victim: 0 },
+      { at: 10_300, kind: "comeback", speaker: 0, victim: 2 },
+      { at: 11_500, kind: "userOpen", speaker: 1 },
+      { at: 12_900, kind: "bicker", speaker: 1, victim: 2 },
+      { at: 14_400, kind: "comeback", speaker: 2, victim: 1 },
+      { at: 16_500, kind: "userOpen", speaker: 0 },
+      { at: 19_500, kind: "bicker", speaker: 0, victim: 2 },
+      { at: 22_500, kind: "userOpen", speaker: 1 },
+    ];
 
-    this.schedule(room, 7_800, () => {
-      if (room.ending) return;
-      const attacker = lineup[1] ?? lineup[0] ?? bots[0];
-      const victim = lineup[0] ?? lineup[1] ?? bots[0];
-      this.botSpeak(
-        room,
-        attacker,
-        this.pickFreshLine("comeback", { target: victim.handle }),
-      );
-    });
-
-    this.schedule(room, 10_000, () => {
-      if (room.ending) return;
-      const attacker = lineup[2] ?? lineup[0] ?? bots[0];
-      this.botSpeak(
-        room,
-        attacker,
-        this.pickFreshLine("userRoast", { target }),
-      );
-    });
+    for (const step of chain) {
+      this.schedule(room, step.at, () => {
+        if (room.ending) return;
+        const speaker = botAt(step.speaker);
+        const victim = step.victim === undefined ? null : botAt(step.victim);
+        this.botSpeak(
+          room,
+          speaker,
+          this.pickFreshLine(step.kind, {
+            target: victim ? victim.handle : target,
+            country: speaker.name,
+          }),
+        );
+      });
+    }
 
     this.schedule(room, BOT_ROOM_LIMIT_MS, () => this.endSoloRoom(room));
   }
 
-  maybeBotReply(room, member) {
+  maybeBotReply(room, member, text = "") {
     const bots = room.members.filter((entry) => entry.bot);
     if (bots.length === 0) return;
 
+    const target = member.handle || "you";
+    const their = clipForQuote(text);
+    const context = {
+      target,
+      their: their || "that",
+      country: member.name,
+    };
+
     if (!this.isSoloRoom(room)) {
-      // With two or more real people the bots only occasionally join in.
-      if (Math.random() > 0.35) return;
+      // With two or more real people the bots mostly jump in, but each bot
+      // still has a short cooldown so a fast typist cannot summon a wall of bots.
+      if (Math.random() > 0.7) return;
 
       const now = Date.now();
       const bot = pick(bots);
-      if (now - (room.lastReplyAt.get(bot.id) ?? 0) < 4_500) return;
+      if (now - (room.lastReplyAt.get(bot.id) ?? 0) < 3_000) return;
       room.lastReplyAt.set(bot.id, now);
 
-      this.schedule(room, randomBetween(900, 2_400), () => {
+      this.schedule(room, randomBetween(700, 1_800), () => {
         if (room.ending) return;
         this.botSpeak(
           room,
           bot,
-          this.pickFreshLine("userRoast", { target: member.handle || "you" }),
+          this.pickFreshLine(their ? "userReact" : "userRoast", context),
         );
       });
       return;
@@ -832,11 +995,11 @@ export class Lobby {
     room.ignoredStreak += 1;
 
     const forced = room.ignoredStreak >= 2;
-    if (!forced && Math.random() > 0.5) return;
+    if (!forced && Math.random() > 0.8) return;
 
     const now = Date.now();
     const eligible = bots.filter(
-      (bot) => now - (room.lastReplyAt.get(bot.id) ?? 0) >= 4_500,
+      (bot) => now - (room.lastReplyAt.get(bot.id) ?? 0) >= 2_500,
     );
     if (!forced && eligible.length === 0) return;
 
@@ -844,12 +1007,12 @@ export class Lobby {
     room.lastReplyAt.set(bot.id, now);
     room.ignoredStreak = 0;
 
-    this.schedule(room, randomBetween(900, 2_400), () => {
+    this.schedule(room, randomBetween(700, 1_800), () => {
       if (room.ending) return;
       this.botSpeak(
         room,
         bot,
-        this.pickFreshLine("userRoast", { target: member.handle || "you" }),
+        this.pickFreshLine(their ? "userReact" : "userRoast", context),
       );
     });
   }
@@ -892,7 +1055,7 @@ export class Lobby {
       const line = fillTemplate(pick(templates), context)
         .replace(/\s+/g, " ")
         .trim();
-      if (!line) continue;
+      if (!line || !isSafeLine(line)) continue;
 
       const key = line.toLowerCase();
       if (!this.usedLines.has(key)) {
@@ -901,13 +1064,26 @@ export class Lobby {
       }
     }
 
-    // Practically unreachable: append a rarely used emoji so even an exhausted
-    // template pool cannot emit an exact duplicate.
-    const fallback = `${fillTemplate(pick(templates), context)
+    // Practically unreachable: the template space is exhausted for this exact
+    // context. Append a random emoji tail (600 combinations) and retry until
+    // unique, so even a process that has been running for weeks cannot emit an
+    // exact duplicate.
+    const base = fillTemplate(pick(templates), context)
       .replace(/\s+/g, " ")
-      .trim()} ${pick(["🙃", "😬", "🫠", "💀", "🧍"])}`;
-    this.usedLines.add(fallback.toLowerCase());
-    return fallback;
+      .trim();
+    if (!base) return "";
+
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      const suffix =
+        pick(FALLBACK_EMOJI) + (Math.random() < 0.5 ? pick(FALLBACK_EMOJI) : "");
+      const line = `${base} ${suffix}`;
+      const key = line.toLowerCase();
+      if (this.usedLines.has(key) || !isSafeLine(line)) continue;
+      this.usedLines.add(key);
+      return line;
+    }
+
+    return "";
   }
 
   /**
