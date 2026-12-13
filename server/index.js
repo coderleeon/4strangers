@@ -54,6 +54,13 @@ const TICKET_SECRET = process.env.TICKET_SECRET || TURNSTILE_SECRET;
 const TICKET_TTL_MS = 120_000;
 const MAX_BODY_BYTES = 16 * 1024;
 const HEARTBEAT_MS = 30_000;
+/**
+ * Node's default accept backlog is 511. A busy lobby (hundreds of long-lived
+ * sockets) can fill it during a burst, and the proxy in front then reports 502
+ * for upgrades even though the process is healthy. Ask for more room; the OS
+ * clamps to its own limit (net.core.somaxconn).
+ */
+const LISTEN_BACKLOG = 2_048;
 
 const PUBLIC_DIR = resolve(fileURLToPath(new URL("../public", import.meta.url)));
 
@@ -336,6 +343,7 @@ async function handleHttp(request, response) {
         online: lobby.onlineCount(),
         rssMb: Math.round(process.memoryUsage().rss / 1_048_576),
         uptimeSec: Math.round(process.uptime()),
+        activeResources: process.getActiveResourcesInfo().length,
         now: Date.now(),
       },
       request,
@@ -443,6 +451,12 @@ const server = createServer((request, response) => {
   });
 });
 
+server.on("error", (error) => {
+  // EMFILE/ENFILE here means the process is out of file descriptors; surfacing
+  // it in the logs is the difference between "mystery 502s" and a diagnosis.
+  console.error("HTTP server error:", error);
+});
+
 server.on("upgrade", (request, socket, head) => {
   void (async () => {
     const url = new URL(
@@ -509,7 +523,7 @@ const heartbeat = setInterval(() => {
 
 server.on("close", () => clearInterval(heartbeat));
 
-server.listen(PORT, HOST, () => {
+server.listen({ port: PORT, host: HOST, backlog: LISTEN_BACKLOG }, () => {
   const shown = HOST === "0.0.0.0" ? "localhost" : HOST;
   console.log(
     `4strangers backend on http://${shown}:${PORT} — rooms: ${lobby.rooms.size}, verification: ${

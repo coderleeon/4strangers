@@ -100,6 +100,23 @@ Requirements:
 - TLS termination in front (`wss://`). A reverse proxy must forward the
   `Upgrade` and `Connection` headers.
 
+### When upgrades fail but `/api/health` is fine
+
+Observed on a Render free instance at ~700 live sockets: `/api/health` answered
+instantly (the proxy reuses its pooled connection) while every *new*
+connection got `500`/`502` after a handshake hang, and raw `curl` WebSocket
+tests failed the same way. That pattern means the process cannot accept new
+connections — it is out of file descriptors or its accept queue is full — not a
+WebSocket bug.
+
+Cheap things that are already in place: the server asks for a 2,048-entry
+accept backlog (`LISTEN_BACKLOG`), coalesces the cosmetic `online` broadcast,
+and `/api/health` reports `rssMb` and `activeResources` so the next occurrence
+is diagnosable. What actually raises the ceiling is a bigger instance (more
+CPU and a higher file-descriptor limit) or a host/VPS sized for a few hundred
+long-lived sockets. A free 0.1-CPU instance is enough for a trickle of rooms,
+not for hundreds of simultaneous sockets.
+
 Run it behind Nginx:
 
 ```nginx
