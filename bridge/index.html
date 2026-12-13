@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>We moved — 4 strangers</title>
+    <meta name="description" content="4strangers has a new home. Redirecting you to the new chat room." />
+    <meta name="theme-color" content="#fdf6e6" />
+    <meta name="robots" content="noindex" />
+    <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://api.fontshare.com/v2/css?f[]=satoshi@1&display=swap"
+    />
+    <style>
+      :root {
+        --cream: #fdf6e6;
+        --ink: #3b2b21;
+        --yellow: #f6c445;
+        --line: #e8dcc4;
+        --muted: #7a6a5c;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--cream);
+        color: var(--ink);
+        font-family: "Satoshi", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+          Roboto, sans-serif;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .card {
+        width: min(100%, 460px);
+        padding: 40px 32px 32px;
+        text-align: center;
+        background: #fffdf7;
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        box-shadow: 0 18px 40px -24px rgba(59, 43, 33, 0.35);
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 18px;
+        padding: 6px 14px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--cream);
+        color: var(--muted);
+        font-size: 0.85rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        font-size: clamp(1.9rem, 5vw, 2.4rem);
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+
+      p {
+        margin: 0 auto 26px;
+        max-width: 34ch;
+        color: #5b4a3d;
+        font-size: 1.02rem;
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 54px;
+        padding: 14px 22px;
+        border: 1px solid #d9a72f;
+        border-radius: 14px;
+        background: var(--yellow);
+        color: var(--ink);
+        font-size: 1.05rem;
+        font-weight: 700;
+        text-decoration: none;
+        box-shadow: 0 8px 0 -2px #d9a72f;
+        transition: transform 120ms ease, box-shadow 120ms ease;
+      }
+
+      .button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 9px 0 -2px #d9a72f;
+      }
+
+      .button:active {
+        transform: translateY(2px);
+        box-shadow: 0 4px 0 -2px #d9a72f;
+      }
+
+      .button:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 3px;
+      }
+
+      .countdown {
+        margin: 20px 0 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      .countdown strong {
+        color: var(--ink);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .button {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <span class="badge">🚚 New home</span>
+      <h1>We moved!</h1>
+      <p>
+        4strangers has a new home with unlimited server capacity. We promise we
+        won't go offline anymore!
+      </p>
+      <a class="button" href="https://4strangers-dp8bpusnu6rn.edgeone.dev" id="enter">
+        Enter the new chat room
+      </a>
+      <p class="countdown" id="countdown" role="status" aria-live="polite">
+        Taking you there in <strong id="seconds">5</strong>s…
+      </p>
+    </main>
+
+    <script>
+      (function () {
+        var TARGET = "https://4strangers-dp8bpusnu6rn.edgeone.dev";
+        var seconds = 5;
+        var label = document.getElementById("seconds");
+        var countdown = document.getElementById("countdown");
+        var timer;
+
+        function go() {
+          window.location.replace(TARGET);
+        }
+
+        // Use replace() so the dead site is not left in history.
+        timer = setInterval(function () {
+          seconds -= 1;
+          if (seconds <= 0) {
+            clearInterval(timer);
+            countdown.textContent = "Redirecting…";
+            go();
+            return;
+          }
+          label.textContent = String(seconds);
+        }, 1000);
+
+        // Any click on the card skips the wait.
+        document.getElementById("enter").addEventListener("click", function (event) {
+          event.preventDefault();
+          clearInterval(timer);
+          go();
+        });
+      })();
+    </script>
+  </body>
+</html>

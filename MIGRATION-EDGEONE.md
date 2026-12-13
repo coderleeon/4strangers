@@ -196,7 +196,26 @@ shared state, which EdgeOne KV does not provide.
 If traffic ever outgrows one process, shard by room code into multiple
 instances with sticky routing; do not put the rooms in KV.
 
-## 8. Rollback
+## 8. Retiring the old Cloudflare Pages site
+
+The old site (`https://4strangers.pages.dev`) is not connected to GitHub — its
+`Git Provider` is `No` and deployments come from `wrangler pages deploy`. A
+`git push` therefore does **not** update it. Deploy the bridge explicitly:
+
+```bash
+npx wrangler pages deploy bridge --project-name 4strangers --branch main
+```
+
+`bridge/` is intentionally separate from `public/` because EdgeOne serves that
+same `public/` folder. Editing `public/index.html` would replace the new site's
+homepage and, if it contained a redirect, point EdgeOne at itself.
+
+The bridge shows "We moved!" and sends visitors to the EdgeOne URL after five
+seconds. `bridge/_redirects` makes every old path (`/chat`, `/donate`, deep
+links) show it too. Change the `TARGET` constant in `bridge/index.html` if the
+EdgeOne domain changes.
+
+## 9. Rollback
 
 The Cloudflare deployment is untouched. To go back, point the frontend at its
 own origin (`PUBLIC_WS_URL`/`wsUrl` empty) and serve `public/` from the Pages

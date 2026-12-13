@@ -96,6 +96,10 @@ reintroduce per-room client sockets without updating this file and the tests.
   package.json               dev/deploy/typecheck scripts
   edgeone.json               EdgeOne Pages config (SPA rewrites, headers)
   cloud-functions/api/config.js  EdgeOne /api/config bridge (backend origin)
+  bridge/
+    index.html               "We moved" page for the retired Cloudflare site
+    _redirects               every old path serves index.html
+    _headers                 no-store so the bridge is never cached
   server/
     index.js                 self-hosted HTTP + WebSocket server, /api/*
     rooms.js                 in-process rooms Map, gather window, relay, bots
