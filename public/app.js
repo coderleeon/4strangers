@@ -20,6 +20,9 @@ const config = {
   // Absolute origin of the self-hosted WebSocket backend. Empty means "same
   // origin", which is what local development uses.
   wsBase: "",
+  // Country hint from Vercel's edge (/api/geo). Cosmetic: the backend only
+  // uses it when it has no trusted proxy header of its own.
+  country: "",
 };
 
 // Reconnect backoff after an unexpected socket close.
@@ -370,7 +373,7 @@ class ChatClient {
       this.actionMode = "idle";
       this.hint = "Looking for someone…";
       this.render();
-      this.send({ t: "join" });
+      this.send(config.country ? { t: "join", country: config.country } : { t: "join" });
     });
 
     socket.addEventListener("message", (event) => {
@@ -1531,8 +1534,23 @@ document.addEventListener("keydown", (event) => {
 
 window.addEventListener("popstate", route);
 
+async function loadCountryHint() {
+  // Vercel knows the visitor's country at the edge; the backend host does not.
+  // Failures are silent - the backend falls back to a globe.
+  try {
+    const response = await fetch("/api/geo", { cache: "no-store" });
+    if (!response.ok) return;
+    const body = await response.json();
+    const code = typeof body?.country === "string" ? body.country.toUpperCase() : "";
+    if (/^[A-Z]{2}$/.test(code)) config.country = code;
+  } catch {
+    // Static hosts without the function simply get no hint.
+  }
+}
+
 async function boot() {
   await loadConfig();
+  await loadCountryHint();
   route();
 }
 

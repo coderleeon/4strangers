@@ -515,6 +515,7 @@ export class Lobby {
 
     switch (data.t) {
       case "join":
+        this.applyClientCountry(member, data.country);
         this.join(member);
         break;
       case "next":
@@ -571,6 +572,21 @@ export class Lobby {
       return;
     }
     this.enqueue(member);
+  }
+
+  /**
+   * Cosmetic country hint sent by the page (`join.country`), because the
+   * frontend host (Vercel) knows the visitor's country but the backend host
+   * does not. Only used when no trusted proxy header supplied one, and never
+   * for anything security-relevant.
+   */
+  applyClientCountry(member, country) {
+    if (member.code) return;
+    if (typeof country !== "string") return;
+    const code = country.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code)) return;
+    member.code = code;
+    member.name = countryName(code);
   }
 
   next(member) {
