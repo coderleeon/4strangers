@@ -306,10 +306,7 @@ class ChatClient {
     this.status = "connecting";
     this.actionMode = "idle";
     this.live = false;
-    this.hint =
-      this.failures >= RETRY_VISIBLE_AFTER
-        ? "Can’t reach the chat server. Retrying…"
-        : "Connecting…";
+    this.hint = this.connectionHint();
     this.nextConfirm = false;
     if (!keepMessages) {
       this.messages = [];
@@ -331,10 +328,7 @@ class ChatClient {
     } catch {
       this.failures += 1;
       this.status = "connecting";
-      this.hint =
-        this.failures >= RETRY_VISIBLE_AFTER
-          ? "Can’t reach the chat server. Retrying…"
-          : "Connection lost. Reconnecting…";
+      this.hint = this.connectionHint();
       this.render();
       this.scheduleReconnect();
       return;
@@ -452,12 +446,20 @@ class ChatClient {
     this.status = "connecting";
     this.actionMode = "idle";
     this.live = false;
-    this.hint =
-      this.failures >= RETRY_VISIBLE_AFTER
-        ? "Can’t reach the chat server. Retrying…"
-        : "Connection lost. Reconnecting…";
+    this.hint = this.connectionHint();
     this.render();
     this.scheduleReconnect();
+  }
+
+  /**
+   * Copy for the connection hint. The visitor is addressed by nobody in
+   * particular, so it is always "they" - one person or all three left.
+   */
+  connectionHint() {
+    if (this.failures === 0) return "Connecting…";
+    return this.failures >= RETRY_VISIBLE_AFTER
+      ? "They’re not coming back. Retrying…"
+      : "They all decided to abandon you. Reconnecting…";
   }
 
   moveOn() {

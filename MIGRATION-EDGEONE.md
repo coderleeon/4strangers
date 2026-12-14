@@ -202,9 +202,11 @@ What is implemented:
   resets on a successful open. Clicking Retry reconnects immediately.
 - **Honest connection states:** a hung proxy handshake is abandoned after 8 s
   (`CONNECT_TIMEOUT_MS`) instead of leaving the page on “Connecting…” forever.
-  After two failed attempts the hint says the server is unreachable and the
-  Retry button becomes visible, so a visitor is never stuck on a message that
-  claims a room is being found when no socket exists.
+  After a drop the hint reads “They all decided to abandon you. Reconnecting…”,
+  and after two failed attempts “They’re not coming back. Retrying…” with the
+  Retry button visible, so a visitor is never stuck on a message that claims a
+  room is being found when no socket exists. Always “they”: the copy does not
+  try to count who left.
 - **Reconnect is a re-join.** The new socket enters the gather window again.
   The old room continues for everyone else and shows a `member-left` notice,
   exactly like the Cloudflare build. Preserving the seat across a reconnect
