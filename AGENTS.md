@@ -169,10 +169,11 @@ Behavior:
 - `next` removes the clicker from the room, sends `member-left` to the others,
   and immediately requeues the clicker. The room continues for everyone else.
 - A close or socket error sends `member-left` to the remaining members.
-- `online` is sent to a new socket as soon as it connects and then broadcast to
-  everyone at most once every 2 seconds (coalesced). The frame is cosmetic — the
-  frontend deliberately ignores the real count and shows a simulated figure
-  between 20,001 and 98,999 that re-rolls every 3–6.5 seconds.
+- `online` is sent only to the socket that just connected; it is not broadcast.
+  The frame is cosmetic — the frontend deliberately ignores the real count and
+  shows a simulated figure between 20,001 and 98,999 that re-rolls every 3–6.5
+  seconds. Broadcasting it to every socket on every connect/disconnect wasted
+  outbound bandwidth.
 - Handles are country names (`India`, `Brazil`); duplicates in the same room get
   a numeric suffix (`India 2`). They are anonymous and not user-chosen.
 - The peer flags are `flagcdn.com` PNGs (the emoji flag is the fallback) because

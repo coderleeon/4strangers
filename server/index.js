@@ -49,7 +49,7 @@ const normalizeOrigin = (entry) => entry.trim().replace(/\/+$/, "").toLowerCase(
  * domain) cannot lock visitors out of the chat with a 403 handshake.
  */
 const FIRST_PARTY_ORIGINS = [
-  "https://4strangers.edgeone.dev",
+  "https://4strangers-public.vercel.app",
   "https://4strangers.pages.dev",
 ];
 
@@ -114,7 +114,7 @@ function originAllowed(request) {
  * Country is only trusted when a proxy in front of this server stamps it. The
  * browser cannot set these headers on a WebSocket upgrade it does not control,
  * and EdgeOne/Cloudflare overwrite them at the edge. With no trusted header the
- * visitor simply gets the "Stranger" handle and a globe flag.
+ * visitor simply gets the "Guest" handle and a globe flag.
  */
 function countryCodeFromRequest(request) {
   const candidates = [
