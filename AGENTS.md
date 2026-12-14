@@ -239,6 +239,27 @@ The EdgeOne/Node build deliberately uses a smaller, English-only engine:
   no API or model requests, so bot chatter consumes no provider request quota;
   the cost is a handful of timers and strings per room.
 
+## Games (self-hosted backend only)
+
+Two opt-in games live in chat rooms, started from the 🎮 button:
+**Tic-Tac-Toe** (two real players; bots spectate) and **Rock-Paper-Scissors**
+(best of three; a bot takes the second seat when the visitor is alone).
+Anyone in the room can start one, everyone else watches, and one game runs per
+room at a time.
+
+- State lives on `room.game` (`server/rooms.js`) and is never persisted. All
+  timers are tracked on `game.timers`, and every callback checks
+  `room.game === game`, so a stop, a player disconnect or the 60 s solo cap can
+  never leave a stray timer running.
+- Frames reuse the `t` discriminator: client
+  `{ t: "game", a: "start" | "join" | "move" | "pick" | "stop" }`, server
+  `{ t: "game", a: "state", view }` plus `stop` and `error`. The view is a full
+  snapshot; RPS picks are omitted until the round is revealed.
+- RPS rounds resolve when both players picked or at the 10 s deadline (missing
+  picks get a random choice); bots pick in 0.8–2.4 s. TTT validates player,
+  turn and empty cell server-side and reports the winning line.
+- The Cloudflare Worker backend does not implement games; this is mode 2 only.
+
 ## Donate
 
 The landing page starts with a slim expense strip — “I'm a solo dev, not a

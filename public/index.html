@@ -161,16 +161,31 @@
             </a>
             <div class="topbar__actions">
               <span id="online-count" class="online" aria-live="polite" hidden></span>
+              <button
+                id="game-button"
+                class="game-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="game-menu"
+              >
+                🎮 Games
+              </button>
               <a class="donate-link donate-link--chat" href="/donate" data-donate-link>☕ Donate</a>
             </div>
           </div>
         </header>
+
+        <div id="game-menu" class="game-menu" hidden>
+          <button class="game-chip" type="button" data-game-start="ttt">Tic-Tac-Toe</button>
+          <button class="game-chip" type="button" data-game-start="rps">Rock Paper Scissors</button>
+        </div>
 
         <div class="bar">
           <div id="peer-banner" class="peer" hidden></div>
         </div>
 
         <main class="chat">
+          <div id="game-bar" class="game-bar" aria-live="polite" hidden></div>
           <div
             id="messages"
             class="messages"

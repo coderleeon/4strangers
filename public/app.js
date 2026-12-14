@@ -56,6 +56,9 @@ const dom = {
   send: document.getElementById("send-button"),
   next: document.getElementById("next-button"),
   nextLabel: document.getElementById("next-label"),
+  gameButton: document.getElementById("game-button"),
+  gameMenu: document.getElementById("game-menu"),
+  gameBar: document.getElementById("game-bar"),
 };
 
 let ticket = "";
@@ -68,6 +71,7 @@ function setScreen(name) {
   dom.landing.hidden = name !== "landing";
   dom.donate.hidden = name !== "donate";
   dom.chat.hidden = name !== "chat";
+  if (name !== "chat") setGameMenu(false);
   document.body.dataset.screen = name;
   document.title =
     name === "chat"
@@ -206,8 +210,20 @@ function createFlagImage(code) {
   return image;
 }
 
-function memberFromMessage(value) {
-  if (!value || typeof value !== "object") return null;
+/** Tiny DOM builder: element("div", "class", "text", childNode, …). */
+function element(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  for (const child of children) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(
+      child instanceof Node ? child : document.createTextNode(String(child)),
+    );
+  }
+  return node;
+}
+
+function memberFromMessage(value) {  if (!value || typeof value !== "object") return null;
 
   const id = typeof value.id === "string" ? value.id : "";
   if (!id) return null;
@@ -269,6 +285,7 @@ class ChatClient {
     this.members = [];
     this.you = null;
     this.typingPeers = new Map();
+    this.game = null;
 
     this.hint = "Looking for someone…";
     this.actionMode = "idle";
@@ -385,6 +402,8 @@ class ChatClient {
     this.members = [];
     this.you = null;
     this.clearTypingPeers();
+    this.game = null;
+    this.renderGame();
   }
 
   reconnect() {
@@ -718,6 +737,28 @@ class ChatClient {
         this.hint = "The server is full right now.";
         this.render();
         break;
+
+      case "game":
+        this.handleGameMessage(message);
+        break;
+    }
+  }
+
+  handleGameMessage(message) {
+    if (message.a === "state" && message.view && typeof message.view === "object") {
+      this.game = message.view;
+      this.renderGame();
+      return;
+    }
+
+    if (message.a === "stop") {
+      this.game = null;
+      this.renderGame();
+      return;
+    }
+
+    if (message.a === "error" && typeof message.message === "string") {
+      this.pushSystem(message.message);
     }
   }
 
@@ -917,8 +958,7 @@ class ChatClient {
     dom.send.disabled = !this.live;
   }
 
-  renderMessages() {
-    if (this.renderedMessagesVersion === this.messagesVersion) return;
+  renderMessages() {    if (this.renderedMessagesVersion === this.messagesVersion) return;
 
     const fragment = document.createDocumentFragment();
     for (const message of this.messages) {
@@ -980,6 +1020,257 @@ class ChatClient {
     } catch {
       // Already closed.
     }
+  }
+
+  /* ------------------------------------------------------------------ games */
+
+  gameButton(label, className, onClick, disabled = false) {
+    const button = element(
+      "button",
+      `game-btn${className ? ` ${className}` : ""}`,
+      label,
+    );
+    button.type = "button";
+    button.disabled = disabled;
+    if (!disabled) button.addEventListener("click", onClick);
+    return button;
+  }
+
+  renderGame() {
+    const view = this.game;
+
+    if (!view || !this.you) {
+      dom.gameBar.hidden = true;
+      dom.gameBar.replaceChildren();
+      return;
+    }
+
+    dom.gameBar.hidden = false;
+    const nodes = [
+      element(
+        "div",
+        "game-bar__head",
+        element(
+          "span",
+          "game-bar__title",
+          view.kind === "ttt" ? "Tic-Tac-Toe" : "Rock Paper Scissors",
+        ),
+      ),
+    ];
+
+    if (view.kind === "ttt") nodes.push(...this.renderTtt(view));
+    else nodes.push(...this.renderRps(view));
+
+    dom.gameBar.replaceChildren(...nodes);
+  }
+
+  renderTtt(view) {
+    const nodes = [];
+    const players = Array.isArray(view.players) ? view.players : [];
+    const marks = view.marks ?? {};
+    const board = Array.isArray(view.board) ? view.board : Array(9).fill(null);
+    const mine = players.find((player) => player.id === this.you);
+
+    const roster = players
+      .map((player) => `${marks[player.id] ?? "?"} ${player.handle}${player.bot ? " 🤖" : ""}`)
+      .join("  vs  ");
+    if (roster) nodes.push(element("p", "game-bar__note", roster));
+
+    if (view.status === "waiting") {
+      nodes.push(element("p", "game-bar__note", "Waiting for a second player…"));
+      if (!mine) {
+        nodes.push(
+          this.gameButton("Join game", "game-btn--primary", () =>
+            this.send({ t: "game", a: "join" }),
+          ),
+        );
+      }
+    }
+
+    if (players.length > 0) {
+      const grid = element("div", "ttt");
+      for (let index = 0; index < 9; index += 1) {
+        const mark = board[index] ?? "";
+        const winning = Array.isArray(view.winningLine)
+          ? view.winningLine.includes(index)
+          : false;
+        const isMine = Boolean(mark) && mark === marks[this.you];
+        const cell = element(
+          "button",
+          `ttt__cell${isMine ? " ttt__cell--mine" : ""}${winning ? " ttt__cell--win" : ""}`,
+          mark || "·",
+        );
+        cell.type = "button";
+        const canPlay =
+          view.status === "playing" &&
+          Boolean(mine) &&
+          view.turn === this.you &&
+          !mark;
+        cell.disabled = !canPlay;
+        if (canPlay) {
+          cell.addEventListener("click", () =>
+            this.send({ t: "game", a: "move", index }),
+          );
+        }
+        grid.append(cell);
+      }
+      nodes.push(grid);
+    }
+
+    if (view.status === "playing") {
+      const turn = players.find((player) => player.id === view.turn);
+      nodes.push(
+        element(
+          "p",
+          "game-bar__note",
+          view.turn === this.you ? "Your turn." : `${turn?.handle ?? "They"}'s turn…`,
+        ),
+      );
+    }
+
+    if (view.status === "done") {
+      const winner = players.find((player) => player.id === view.winner);
+      nodes.push(
+        element(
+          "p",
+          "game-bar__note",
+          winner ? `${winner.handle} wins!` : "It's a draw.",
+        ),
+      );
+    }
+
+    const row = element("div", "game-bar__row");
+    if (view.status === "done") {
+      row.append(
+        this.gameButton("Play again", "game-btn--primary", () =>
+          this.send({ t: "game", a: "start", game: "ttt" }),
+        ),
+      );
+    }
+    if (mine) {
+      row.append(
+        this.gameButton("Stop game", "game-btn--danger", () =>
+          this.send({ t: "game", a: "stop" }),
+        ),
+      );
+    }
+    if (row.childNodes.length > 0) nodes.push(row);
+
+    return nodes;
+  }
+
+  renderRps(view) {
+    const nodes = [];
+    const players = Array.isArray(view.players) ? view.players : [];
+    const score = view.score ?? {};
+    const mine = players.find((player) => player.id === this.you);
+    const emoji = { rock: "✊", paper: "✋", scissors: "✌️" };
+
+    const roster = players
+      .map((player) => `${player.handle}${player.bot ? " 🤖" : ""} ${score[player.id] ?? 0}`)
+      .join("  –  ");
+    nodes.push(element("p", "game-bar__note", `Round ${view.round} · ${roster}`));
+
+    if (view.status === "waiting") {
+      nodes.push(element("p", "game-bar__note", "Waiting for an opponent…"));
+      if (!mine) {
+        nodes.push(
+          this.gameButton("Join game", "game-btn--primary", () =>
+            this.send({ t: "game", a: "join" }),
+          ),
+        );
+      }
+    }
+
+    if (view.status === "playing" && !view.revealed) {
+      const ready = Array.isArray(view.ready) ? view.ready : [];
+      const picked = mine && ready.includes(this.you);
+
+      if (mine && !picked) {
+        const row = element("div", "rps__choices");
+        for (const [choice, label] of [
+          ["rock", "Rock"],
+          ["paper", "Paper"],
+          ["scissors", "Scissors"],
+        ]) {
+          row.append(
+            this.gameButton(`${emoji[choice]} ${label}`, "", () =>
+              this.send({ t: "game", a: "pick", choice }),
+            ),
+          );
+        }
+        nodes.push(row);
+      } else if (picked) {
+        nodes.push(
+          element("p", "game-bar__note", "Choice locked. Waiting for the round…"),
+        );
+      }
+
+      if (ready.length > 0) {
+        const names = players
+          .filter((player) => ready.includes(player.id))
+          .map((player) => player.handle);
+        nodes.push(
+          element("p", "game-bar__note", `Ready: ${names.join(", ")}`),
+        );
+      }
+    }
+
+    if (view.revealed) {
+      const picks = view.picks ?? {};
+      const reveal = element("div", "rps__reveal");
+      for (const player of players) {
+        reveal.append(
+          element("span", "", `${player.handle}: ${emoji[picks[player.id]] ?? "?"}`),
+        );
+      }
+      nodes.push(reveal);
+
+      const roundWinner = players.find(
+        (player) => player.id === view.roundWinner,
+      );
+      nodes.push(
+        element(
+          "p",
+          "game-bar__note",
+          roundWinner
+            ? `${roundWinner.handle} takes the round.`
+            : "Tie. Nobody scores.",
+        ),
+      );
+    }
+
+    if (view.status === "done") {
+      const champion = players.find((player) => player.id === view.winner);
+      nodes.push(
+        element(
+          "p",
+          "game-bar__note",
+          champion
+            ? `${champion.handle} wins the match!`
+            : "Match over.",
+        ),
+      );
+    }
+
+    const row = element("div", "game-bar__row");
+    if (view.status === "done") {
+      row.append(
+        this.gameButton("Play again", "game-btn--primary", () =>
+          this.send({ t: "game", a: "start", game: "rps" }),
+        ),
+      );
+    }
+    if (mine) {
+      row.append(
+        this.gameButton("Stop game", "game-btn--danger", () =>
+          this.send({ t: "game", a: "stop" }),
+        ),
+      );
+    }
+    if (row.childNodes.length > 0) nodes.push(row);
+
+    return nodes;
   }
 }
 
@@ -1211,6 +1502,24 @@ dom.next.addEventListener("click", () => {
 
 dom.retry.addEventListener("click", () => {
   client?.retry();
+});
+
+function setGameMenu(open) {
+  dom.gameMenu.hidden = !open;
+  dom.gameButton.setAttribute("aria-expanded", String(open));
+}
+
+dom.gameButton.addEventListener("click", () => {
+  setGameMenu(dom.gameMenu.hidden);
+});
+
+dom.gameMenu.querySelectorAll("[data-game-start]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const game = button.getAttribute("data-game-start");
+    if (!game) return;
+    client?.send({ t: "game", a: "start", game });
+    setGameMenu(false);
+  });
 });
 
 document.addEventListener("keydown", (event) => {

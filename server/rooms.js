@@ -30,6 +30,25 @@ const READY_EARLY_MS = 900;
  */
 const ONLINE_BROADCAST_MS = 2_000;
 
+/* --------------------------------------------------------------- game rules */
+
+const TTT_LINES = [
+  [0, 1, 2],
+  [3, 4, 5],
+  [6, 7, 8],
+  [0, 3, 6],
+  [1, 4, 7],
+  [2, 5, 8],
+  [0, 4, 8],
+  [2, 4, 6],
+];
+
+const RPS_CHOICES = ["rock", "paper", "scissors"];
+const RPS_BEATS = { rock: "scissors", paper: "rock", scissors: "paper" };
+const RPS_WINS = 2;
+const RPS_PICK_MS = 10_000;
+const RPS_REVEAL_MS = 2_600;
+
 const BOT_COUNTRIES = [
   ["IN", "India"],
   ["PK", "Pakistan"],
@@ -512,6 +531,9 @@ export class Lobby {
       case "stop":
         this.typing(member, false);
         break;
+      case "game":
+        this.handleGame(member, data);
+        break;
       default:
         break;
     }
@@ -668,6 +690,7 @@ export class Lobby {
       lastReplyAt: new Map(),
       ignoredStreak: 0,
       ending: false,
+      game: null,
     };
 
     for (const member of real) {
@@ -791,6 +814,8 @@ export class Lobby {
       handle: member.handle,
     });
 
+    this.dropGameFor(room, member);
+
     member.state = "idle";
     member.roomId = null;
 
@@ -809,6 +834,7 @@ export class Lobby {
   destroyRoom(room) {
     for (const timer of room.timers) clearTimeout(timer);
     room.timers.clear();
+    this.clearGame(room);
     this.rooms.delete(room.id);
   }
 
@@ -820,6 +846,342 @@ export class Lobby {
     }, delay);
 
     room.timers.add(timer);
+  }
+
+  /* ----------------------------------------------------------------- games */
+
+  /**
+   * Games are opt-in, ephemeral and room-scoped. State lives on `room.game`,
+   * every timer is tracked on `game.timers`, and each callback checks that the
+   * game is still the room's current one, so nothing can fire after a stop,
+   * a disconnect or the 60 s cap.
+   */
+  handleGame(member, data) {
+    const room = this.roomOf(member);
+    if (!room) return;
+
+    switch (data.a) {
+      case "start":
+        this.startGame(room, member, data.game);
+        break;
+      case "join":
+        this.joinGame(room, member);
+        break;
+      case "move":
+        this.moveGame(room, member, data.index);
+        break;
+      case "pick":
+        this.pickGame(room, member, data.choice);
+        break;
+      case "stop":
+        this.stopGame(room, member);
+        break;
+      default:
+        break;
+    }
+  }
+
+  gameError(member, message) {
+    sendJson(member.ws, { t: "game", a: "error", message });
+  }
+
+  playerEntry(member) {
+    return { id: member.id, handle: member.handle, bot: member.bot };
+  }
+
+  gameView(game) {
+    const view = {
+      id: game.id,
+      kind: game.kind,
+      status: game.status,
+      host: game.hostId,
+      players: game.players.map((member) => this.playerEntry(member)),
+      winner: game.winner,
+      reason: game.reason,
+    };
+
+    if (game.kind === "ttt") {
+      view.board = [...game.board];
+      view.turn = game.turn;
+      view.winningLine = game.winningLine;
+      view.marks = Object.fromEntries(
+        game.players.map((member, index) => [member.id, index === 0 ? "X" : "O"]),
+      );
+    } else {
+      view.round = game.round;
+      view.score = Object.fromEntries(
+        game.players.map((member) => [member.id, game.score.get(member.id) ?? 0]),
+      );
+      view.ready = game.players
+        .filter((member) => game.picks.has(member.id))
+        .map((member) => member.id);
+      view.revealed = game.revealed;
+      view.roundWinner = game.roundWinner;
+      if (game.revealed) {
+        view.picks = Object.fromEntries(game.picks);
+      }
+    }
+
+    return view;
+  }
+
+  broadcastGame(room, game) {
+    if (this.rooms.get(room.id) !== room) return;
+    this.broadcastToRoom(room, {
+      t: "game",
+      a: "state",
+      view: this.gameView(game),
+    });
+  }
+
+  scheduleGame(room, game, delay, callback) {
+    const timer = setTimeout(() => {
+      game.timers.delete(timer);
+      if (room.game !== game) return;
+      callback();
+    }, delay);
+    game.timers.add(timer);
+  }
+
+  clearGame(room) {
+    const game = room.game;
+    if (!game) return;
+    for (const timer of game.timers) clearTimeout(timer);
+    game.timers.clear();
+    room.game = null;
+  }
+
+  startGame(room, member, kind) {
+    if (kind !== "ttt" && kind !== "rps") return;
+    if (room.game) {
+      if (room.game.status !== "done") {
+        this.gameError(member, "A game is already running in this room.");
+        return;
+      }
+      this.clearGame(room);
+    }
+
+    const game = {
+      id: randomUUID(),
+      kind,
+      hostId: member.id,
+      players: [member],
+      status: "waiting",
+      winner: null,
+      reason: "",
+      timers: new Set(),
+      // Tic-tac-toe
+      board: Array(9).fill(null),
+      turn: null,
+      winningLine: null,
+      // Rock-paper-scissors
+      round: 1,
+      score: new Map(),
+      picks: new Map(),
+      revealed: false,
+      roundWinner: null,
+    };
+
+    room.game = game;
+    this.broadcastGame(room, game);
+
+    // A lone visitor should still be able to play RPS: a bot takes the seat.
+    if (kind === "rps" && this.isSoloRoom(room)) {
+      const bot = pick(room.members.filter((entry) => entry.bot));
+      if (bot) this.addRpsPlayer(room, game, bot);
+    }
+  }
+
+  joinGame(room, member) {
+    const game = room.game;
+    if (!game || game.status !== "waiting") return;
+    if (game.players.some((player) => player.id === member.id)) return;
+
+    game.players.push(member);
+
+    if (game.kind === "ttt") {
+      game.status = "playing";
+      game.turn = game.players[0].id;
+      this.broadcastGame(room, game);
+    } else {
+      this.beginRps(room, game);
+    }
+  }
+
+  moveGame(room, member, index) {
+    const game = room.game;
+    if (!game || game.kind !== "ttt" || game.status !== "playing") return;
+    if (!game.players.some((player) => player.id === member.id)) return;
+    if (game.turn !== member.id) {
+      this.gameError(member, "Not your turn.");
+      return;
+    }
+    if (!Number.isInteger(index) || index < 0 || index > 8) return;
+    if (game.board[index]) return;
+
+    const mark = game.players[0].id === member.id ? "X" : "O";
+    game.board[index] = mark;
+
+    const line = TTT_LINES.find(
+      ([a, b, c]) =>
+        game.board[a] &&
+        game.board[a] === game.board[b] &&
+        game.board[a] === game.board[c],
+    );
+
+    if (line) {
+      game.status = "done";
+      game.winner = member.id;
+      game.winningLine = line;
+      game.reason = `${mark} wins`;
+    } else if (game.board.every(Boolean)) {
+      game.status = "done";
+      game.winner = null;
+      game.reason = "Draw";
+    } else {
+      game.turn = game.players.find((player) => player.id !== member.id).id;
+    }
+
+    this.broadcastGame(room, game);
+  }
+
+  addRpsPlayer(room, game, member) {
+    if (game.players.length >= 2) return;
+    game.players.push(member);
+    if (game.players.length === 2) this.beginRps(room, game);
+    else this.broadcastGame(room, game);
+  }
+
+  beginRps(room, game) {
+    game.status = "playing";
+    game.round = 1;
+    for (const player of game.players) game.score.set(player.id, 0);
+    this.startRpsRound(room, game);
+  }
+
+  startRpsRound(room, game) {
+    if (room.game !== game || game.status !== "playing") return;
+
+    game.picks.clear();
+    game.revealed = false;
+    game.roundWinner = null;
+    this.broadcastGame(room, game);
+
+    // Bots decide quickly; humans get the full window.
+    for (const player of game.players) {
+      if (!player.bot) continue;
+      this.scheduleGame(room, game, randomBetween(800, 2_400), () => {
+        this.setRpsPick(room, game, player, pick(RPS_CHOICES));
+      });
+    }
+
+    // Anyone who never picks gets a random choice, so a round always resolves.
+    this.scheduleGame(room, game, RPS_PICK_MS, () => {
+      if (game.revealed) return;
+      for (const player of game.players) {
+        if (!game.picks.has(player.id)) {
+          game.picks.set(player.id, pick(RPS_CHOICES));
+        }
+      }
+      this.revealRps(room, game);
+    });
+  }
+
+  pickGame(room, member, choice) {
+    const game = room.game;
+    if (!game || game.kind !== "rps") return;
+    this.setRpsPick(room, game, member, choice);
+  }
+
+  setRpsPick(room, game, member, choice) {
+    if (room.game !== game || game.status !== "playing" || game.revealed) return;
+    if (!game.players.some((player) => player.id === member.id)) return;
+    if (game.picks.has(member.id)) return;
+    if (!RPS_CHOICES.includes(choice)) return;
+
+    game.picks.set(member.id, choice);
+
+    if (game.picks.size === game.players.length) {
+      this.revealRps(room, game);
+    } else {
+      this.broadcastGame(room, game);
+    }
+  }
+
+  revealRps(room, game) {
+    if (room.game !== game || game.revealed) return;
+
+    for (const timer of game.timers) clearTimeout(timer);
+    game.timers.clear();
+
+    game.revealed = true;
+    const [first, second] = game.players;
+    const firstPick = game.picks.get(first.id);
+    const secondPick = game.picks.get(second.id);
+
+    game.roundWinner =
+      firstPick === secondPick
+        ? null
+        : RPS_BEATS[firstPick] === secondPick
+          ? first.id
+          : second.id;
+
+    if (game.roundWinner) {
+      game.score.set(
+        game.roundWinner,
+        (game.score.get(game.roundWinner) ?? 0) + 1,
+      );
+    }
+
+    const champion = game.players.find(
+      (player) => (game.score.get(player.id) ?? 0) >= RPS_WINS,
+    );
+
+    if (champion) {
+      game.status = "done";
+      game.winner = champion.id;
+      game.reason = "best of three";
+    }
+
+    this.broadcastGame(room, game);
+    if (champion) return;
+
+    this.scheduleGame(room, game, RPS_REVEAL_MS, () => {
+      game.round += 1;
+      this.startRpsRound(room, game);
+    });
+  }
+
+  stopGame(room, member) {
+    const game = room.game;
+    if (!game) return;
+    const involved =
+      game.hostId === member.id ||
+      game.players.some((player) => player.id === member.id);
+    if (!involved) {
+      this.gameError(member, "Only a player can stop the game.");
+      return;
+    }
+
+    this.clearGame(room);
+    this.broadcastToRoom(room, { t: "game", a: "stop" });
+  }
+
+  /** End a running game because one of its people left the room. */
+  dropGameFor(room, member) {
+    const game = room.game;
+    if (!game) return;
+    const involved =
+      game.hostId === member.id ||
+      game.players.some((player) => player.id === member.id);
+    if (!involved) return;
+
+    this.clearGame(room);
+    this.broadcastToRoom(room, {
+      t: "game",
+      a: "stop",
+      reason: "A player left the room.",
+    });
   }
 
   /* ----------------------------------------------------------------- bots */
@@ -1004,6 +1366,7 @@ export class Lobby {
   endSoloRoom(room) {
     if (room.ending || !this.isSoloRoom(room)) return;
     room.ending = true;
+    this.clearGame(room);
 
     // Drop every pending bot line/timer before the goodbye so a late chatter
     // callback cannot speak after the bot has left.

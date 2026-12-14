@@ -263,7 +263,92 @@ async function main() {
     ),
   );
 
-  console.log("7. Next removes the clicker and keeps the room going");
+  console.log("7. games: tic-tac-toe and rock-paper-scissors");
+  const tttIndex = clients.map((client) => client.messages.length);
+  clients[0].ws.send(JSON.stringify({ t: "game", a: "start", game: "ttt" }));
+  await clients[1].waitFor(
+    (message) =>
+      message.t === "game" &&
+      message.view?.kind === "ttt" &&
+      message.view.status === "waiting",
+    8000,
+    tttIndex[1],
+  );
+
+  clients[1].ws.send(JSON.stringify({ t: "game", a: "join" }));
+  const tttPlaying = await clients[0].waitFor(
+    (message) =>
+      message.t === "game" &&
+      message.view?.kind === "ttt" &&
+      message.view.status === "playing",
+    8000,
+    tttIndex[0],
+  );
+  assert.equal(tttPlaying.view.players.length, 2);
+  assert.equal(tttPlaying.view.turn, me);
+
+  clients[0].ws.send(JSON.stringify({ t: "game", a: "move", index: 0 }));
+  await clients[1].waitFor(
+    (message) => message.t === "game" && message.view?.board?.[0] === "X",
+    8000,
+    tttIndex[1],
+  );
+  clients[1].ws.send(JSON.stringify({ t: "game", a: "move", index: 4 }));
+  await clients[0].waitFor(
+    (message) => message.t === "game" && message.view?.board?.[4] === "O",
+    8000,
+    tttIndex[0],
+  );
+
+  clients[0].ws.send(JSON.stringify({ t: "game", a: "stop" }));
+  await clients[1].waitFor(
+    (message) => message.t === "game" && message.a === "stop",
+    8000,
+    tttIndex[1],
+  );
+
+  const rpsIndex = clients.map((client) => client.messages.length);
+  clients[0].ws.send(JSON.stringify({ t: "game", a: "start", game: "rps" }));
+  await clients[1].waitFor(
+    (message) =>
+      message.t === "game" &&
+      message.view?.kind === "rps" &&
+      message.view.status === "waiting",
+    8000,
+    rpsIndex[1],
+  );
+
+  clients[1].ws.send(JSON.stringify({ t: "game", a: "join" }));
+  await clients[0].waitFor(
+    (message) =>
+      message.t === "game" &&
+      message.view?.kind === "rps" &&
+      message.view.status === "playing",
+    8000,
+    rpsIndex[0],
+  );
+
+  clients[0].ws.send(JSON.stringify({ t: "game", a: "pick", choice: "rock" }));
+  clients[1].ws.send(JSON.stringify({ t: "game", a: "pick", choice: "scissors" }));
+  const rpsReveal = await clients[0].waitFor(
+    (message) =>
+      message.t === "game" &&
+      message.view?.kind === "rps" &&
+      message.view.revealed === true,
+    8000,
+    rpsIndex[0],
+  );
+  assert.equal(rpsReveal.view.picks[me], "rock");
+  assert.equal(rpsReveal.view.roundWinner, me);
+
+  clients[0].ws.send(JSON.stringify({ t: "game", a: "stop" }));
+  await clients[1].waitFor(
+    (message) => message.t === "game" && message.a === "stop",
+    8000,
+    rpsIndex[1],
+  );
+
+  console.log("8. Next removes the clicker and keeps the room going");
   const leaveIndexes = clients.map((client) => client.messages.length);
   clients[0].ws.send(JSON.stringify({ t: "next" }));
 
@@ -296,7 +381,7 @@ async function main() {
   );
   for (const room of shrunken) assert.equal(room.members.length, 3);
 
-  console.log("8. a solo visitor gets a bot-filled room after the gather pause");
+  console.log("9. a solo visitor gets a bot-filled room after the gather pause");
   const soloIndex = clients[0].messages.length;
   const soloRoom = await clients[0].waitFor(
     (message) => message.t === "room",
@@ -374,7 +459,7 @@ async function main() {
   }
   assert.ok(replied, "a bot should reply to a real message in a solo room");
 
-  console.log("9. a disconnect notifies everyone else in the room");
+  console.log("10. a disconnect notifies everyone else in the room");
   const second = rooms[1].you;
   const closeIndexes = clients.map((client) => client.messages.length);
   clients[1].ws.close(1000, "tab closed");
@@ -388,11 +473,11 @@ async function main() {
     ),
   );
 
-  console.log("10. upgrade is required on /ws");
+  console.log("11. upgrade is required on /ws");
   const plain = await fetch(`${HTTP_BASE}/ws`);
   assert.equal(plain.status, 426);
 
-  console.log("11. clean up");
+  console.log("12. clean up");
   for (const client of clients) closeQuietly(client);
   await delay(250);
 
