@@ -1,15 +1,11 @@
 # Cloudflare Pages caching.
+# Only real files are listed here: a _headers rule for a non-file path like
+# /chat makes Pages answer that path with a 308 instead of the SPA fallback.
 # app.js/styles.css change on every deploy, so they revalidate hourly;
 # images are effectively static. config.json must never be cached (it carries
 # the backend URL) and the HTML shell stays uncached so new builds are picked up.
 
 /index.html
-  Cache-Control: no-cache
-
-/chat
-  Cache-Control: no-cache
-
-/donate
   Cache-Control: no-cache
 
 /app.js
