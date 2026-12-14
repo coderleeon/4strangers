@@ -28,8 +28,8 @@ const config = {
 };
 
 // Reconnect backoff after an unexpected socket close.
-const RECONNECT_BASE_MS = 1000;
-const RECONNECT_MAX_MS = 15000;
+const RECONNECT_BASE_MS = 2000;
+const RECONNECT_MAX_MS = 20000;
 // A browser can leave a WebSocket stuck in CONNECTING for a long time when the
 // proxy never answers. Without this, the UI would sit on "Connecting…" forever.
 const CONNECT_TIMEOUT_MS = 8000;
@@ -498,14 +498,14 @@ class ChatClient {
   }
 
   /**
-   * Copy for the connection hint. The visitor is addressed by nobody in
-   * particular, so it is always "they" - one person or all three left.
+   * Copy for the connection hint. Kept calm and technical: visitors were
+   * reading the old "abandoned" joke as "the people in my room left me".
    */
   connectionHint() {
     if (this.failures === 0) return "Connecting…";
     return this.failures >= RETRY_VISIBLE_AFTER
-      ? "They’re not coming back. Retrying…"
-      : "They all decided to abandon you. Reconnecting…";
+      ? "Waking the chat server… retrying."
+      : "Connection hiccup. Reconnecting…";
   }
 
   moveOn() {

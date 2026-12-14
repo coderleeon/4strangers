@@ -1,6 +1,5 @@
 {
   "verify": false,
   "siteKey": null,
-  "wsUrl": "https://4strangers-81b7ea.rivendeploy.com",
-  "wsFallback": "https://4strangers-backup.leeon-01-lj.workers.dev"
+  "wsUrl": "https://4strangers-81b7ea.rivendeploy.com"
 }
