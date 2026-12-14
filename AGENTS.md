@@ -5,7 +5,8 @@ visitor in a short waiting line; when the gather window closes, up to four real
 visitors are placed in a room and any empty seats are filled by friendly bots.
 Messages are relayed between the room's sockets and are never stored.
 
-- Production URL: **https://4strangers.pages.dev** (the project name is `4strangers`)
+- Frontend URL: **https://4strangers.vercel.app** (Vercel, static `public/`)
+- Backend: **https://fourstrangers.onrender.com** (self-hosted Node + `ws`)
 - Backend Worker: `4strangers-realtime`
 - Runtime: Cloudflare Workers + one Durable Object + native WebSockets
 - Frontend: static HTML/CSS/JS (no framework, no build step)

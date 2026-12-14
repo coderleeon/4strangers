@@ -247,12 +247,31 @@ npx wrangler pages deploy bridge --project-name 4strangers --branch main
 same `public/` folder. Editing `public/index.html` would replace the new site's
 homepage and, if it contained a redirect, point EdgeOne at itself.
 
-The bridge shows "We moved!" and sends visitors to the EdgeOne URL after five
-seconds. `bridge/_redirects` makes every old path (`/chat`, `/donate`, deep
+The bridge shows "We moved!" and sends visitors to the live frontend URL after
+five seconds. `bridge/_redirects` makes every old path (`/chat`, `/donate`, deep
 links) show it too. Change the `TARGET` constant in `bridge/index.html` if the
-EdgeOne domain changes.
+frontend domain changes.
 
-## 9. Rollback
+## 9. Frontend on Vercel (current)
+
+EdgeOne suspended the `4strangers` project for a content violation, so the
+static frontend moved to Vercel. The Render backend is unchanged.
+
+- Import the repo in Vercel, set **Root Directory** to `public`, framework
+  preset **Other**, no build command.
+- `public/vercel.json` holds the SPA rewrites (`/chat`, `/donate` →
+  `/index.html`), security headers and cache policy. It only applies when the
+  Root Directory is `public`; if you deploy from the repo root instead, move
+  it there and add `"outputDirectory": "public"`.
+- `/api/config` does not exist on Vercel. `loadConfig()` falls back to
+  `public/config.json`, which must keep the Render origin
+  (`https://fourstrangers.onrender.com`).
+- Add the Vercel origin to `ALLOWED_ORIGINS` on Render, or the WebSocket
+  upgrade is rejected with 403.
+- `bridge/index.html` now points the old Cloudflare site at the Vercel URL
+  (`https://4strangers.vercel.app` placeholder until the real domain exists).
+
+## 10. Rollback
 
 The Cloudflare deployment is untouched. To go back, point the frontend at its
 own origin (`PUBLIC_WS_URL`/`wsUrl` empty) and serve `public/` from the Pages
