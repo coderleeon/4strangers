@@ -269,6 +269,11 @@ function buildRoomBanner(members, you) {
     fragment.append(person);
   }
 
+  const note = document.createElement("span");
+  note.className = "peer__person";
+  note.textContent = "· flags shuffled for fun 🌍";
+  fragment.append(note);
+
   return fragment;
 }
 

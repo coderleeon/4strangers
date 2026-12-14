@@ -696,6 +696,27 @@ export class Lobby {
       room.members.push(member);
     }
 
+    // The backend host may not know where a visitor is (no proxy country
+    // header). Instead of "Stranger" with no flag, give them a random country
+    // handle; the banner says the flags are shuffled for fun.
+    const usedCodes = new Set(
+      room.members.map((member) => member.code).filter(Boolean),
+    );
+    for (const member of room.members) {
+      if (member.code) continue;
+      let country = pick(BOT_COUNTRIES);
+      for (
+        let attempt = 0;
+        attempt < 12 && usedCodes.has(country[0]);
+        attempt += 1
+      ) {
+        country = pick(BOT_COUNTRIES);
+      }
+      usedCodes.add(country[0]);
+      member.code = country[0];
+      member.name = countryName(country[0]);
+    }
+
     this.fillWithBots(room);
     this.assignHandles(room);
 
