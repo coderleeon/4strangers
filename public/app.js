@@ -23,6 +23,8 @@ const config = {
   // Country hint from Vercel's edge (/api/geo). Cosmetic: the backend only
   // uses it when it has no trusted proxy header of its own.
   country: "",
+  // Secondary backend origin, used when the primary keeps failing.
+  wsFallback: "",
 };
 
 // Reconnect backoff after an unexpected socket close.
@@ -311,6 +313,7 @@ class ChatClient {
     this.reconnectTimer = null;
     this.connectTimer = null;
     this.failures = 0;
+    this.endpointIndex = 0;
   }
 
   start() {
@@ -340,9 +343,10 @@ class ChatClient {
     }
     this.render();
 
-    // The static frontend lives on EdgeOne Pages; the realtime backend is a
-    // separate origin advertised by /api/config. Same origin when wsUrl is "".
-    const base = config.wsBase || window.location.origin;
+    // The static frontend lives on Vercel; the realtime backend is a
+    // separate origin advertised by /api/config (or config.json). Same origin
+    // when wsUrl is "". A configured fallback takes over after failures.
+    const base = this.endpointBase();
     const url = new URL("/ws", base);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     if (this.ticket) url.searchParams.set("ticket", this.ticket);
@@ -465,6 +469,9 @@ class ChatClient {
     this.ws = null;
     this.clearConnectTimer();
     this.failures += 1;
+    // Alternate between the primary and the fallback backend every couple of
+    // failures, so an outage on one host does not take the site down.
+    if (this.failures >= RETRY_VISIBLE_AFTER) this.endpointIndex += 1;
     this.clearTimers();
     this.clearTypingPeers();
     this.typingSent = false;
@@ -476,6 +483,18 @@ class ChatClient {
     this.hint = this.connectionHint();
     this.render();
     this.scheduleReconnect();
+  }
+
+  /**
+   * Origin of the backend for this attempt: the primary, or the configured
+   * fallback after repeated failures.
+   */
+  endpointBase() {
+    const primary = config.wsBase || window.location.origin;
+    const fallback = config.wsFallback || "";
+    const endpoints =
+      fallback && fallback !== primary ? [primary, fallback] : [primary];
+    return endpoints[this.endpointIndex % endpoints.length];
   }
 
   /**
@@ -1297,6 +1316,10 @@ async function loadConfig() {
         config.siteKey = typeof body.siteKey === "string" ? body.siteKey : null;
         config.wsBase =
           typeof body.wsUrl === "string" ? body.wsUrl.replace(/\/+$/, "") : "";
+        config.wsFallback =
+          typeof body.wsFallback === "string"
+            ? body.wsFallback.replace(/\/+$/, "")
+            : "";
         return;
       } catch {
         // Try again, then try the next source.

@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "4strangers-backup",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-12-10",
+  "vars": {
+    "ALLOWED_ORIGINS": "https://4strangers-public.vercel.app,http://localhost:8787"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LOBBY",
+        "class_name": "Lobby"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["Lobby"]
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
