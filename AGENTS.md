@@ -221,22 +221,19 @@ India and its neighbours) and handle.
 
 The EdgeOne/Node build deliberately uses a smaller, English-only engine:
 
-- **Short burst, then silence.** Each bot greets once, then a solo room gets a
-  rapid-fire abuse chain (bot → bot, bot → bot comeback, bot → the visitor,
-  and so on) for roughly twenty seconds. After that the bots stop talking on
-  their own and only speak again when a real message arrives. The 60 s solo cap
-  still ends the room with a goodbye and a requeue.
-- **Savage by design.** Bots insult each other and the visitor without mercy,
-  and when a visitor writes something the reply quotes it back inside the
-  roast. There is still a hard floor: `SAFE_LINE_BLOCKERS` rejects slurs,
-  threats, sexual content, and protected-trait attacks, and a blocked line is
-  regenerated. Quoted visitor text is clipped, stripped of quotes and
-  newlines, and never echoed if it trips the same filter.
+- **Short burst, then silence.** Each bot greets once, then a solo room gets
+  exactly three roast lines (bot → bot, bot → bot comeback, bot → the real
+  visitor). After roughly ten seconds the bots stop talking on their own and
+  only speak again when a real message arrives. The 60 s solo cap still ends
+  the room with a goodbye and a requeue.
 - **No repeated lines.** Every line is generated from templates + slots and
   recorded in a process-wide set; the generator retries until the exact line
   has never been sent. This guarantees no repeated line (and therefore no
   repeated bot conversation) for the life of the process. A process restart
   clears the set.
+- **Playful roasts.** Bots insult each other and the joining visitor. The copy
+  is intentionally sharp but must never use slurs, threats, sexual content, or
+  references to protected traits.
 - **No outbound model calls.** This engine is local string generation. It makes
   no API or model requests, so bot chatter consumes no provider request quota;
   the cost is a handful of timers and strings per room.
