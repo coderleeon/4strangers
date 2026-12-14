@@ -269,7 +269,7 @@ static frontend moved to Vercel. The Render backend is unchanged.
 - Add the Vercel origin to `ALLOWED_ORIGINS` on Render, or the WebSocket
   upgrade is rejected with 403.
 - `bridge/index.html` now points the old Cloudflare site at the Vercel URL
-  (`https://4strangers.vercel.app` placeholder until the real domain exists).
+  (`https://4strangers-public.vercel.app` placeholder until the real domain exists).
 
 ## 10. Rollback
 
