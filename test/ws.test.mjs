@@ -280,31 +280,51 @@ async function main() {
     (message) =>
       message.t === "game" &&
       message.view?.kind === "ttt" &&
-      message.view.status === "playing",
+      Array.isArray(message.view.matches) &&
+      message.view.matches.length === 1,
     8000,
     tttIndex[0],
   );
   assert.equal(tttPlaying.view.players.length, 2);
-  assert.equal(tttPlaying.view.turn, me);
 
-  clients[0].ws.send(JSON.stringify({ t: "game", a: "move", index: 0 }));
-  await clients[1].waitFor(
-    (message) => message.t === "game" && message.view?.board?.[0] === "X",
-    8000,
-    tttIndex[1],
+  const tttMatch = tttPlaying.view.matches[0];
+  assert.equal(tttMatch.players.length, 2);
+  assert.equal(tttMatch.board.filter(Boolean).length, 0);
+
+  // Marks are assigned randomly, so whichever client holds X moves first.
+  const xSeat = tttMatch.players.find(
+    (player) => tttMatch.marks[player.id] === "X",
   );
-  clients[1].ws.send(JSON.stringify({ t: "game", a: "move", index: 4 }));
-  await clients[0].waitFor(
-    (message) => message.t === "game" && message.view?.board?.[4] === "O",
+  const oSeat = tttMatch.players.find(
+    (player) => tttMatch.marks[player.id] === "O",
+  );
+  const xClient = xSeat.id === me ? clients[0] : clients[1];
+  const oClient = oSeat.id === me ? clients[0] : clients[1];
+
+  const oIndex = oClient.messages.length;
+  xClient.ws.send(JSON.stringify({ t: "game", a: "move", index: 0 }));
+  await oClient.waitFor(
+    (message) =>
+      message.t === "game" && message.view?.matches?.[0]?.board?.[0] === "X",
     8000,
-    tttIndex[0],
+    oIndex,
   );
 
-  clients[0].ws.send(JSON.stringify({ t: "game", a: "stop" }));
-  await clients[1].waitFor(
+  const xIndex = xClient.messages.length;
+  oClient.ws.send(JSON.stringify({ t: "game", a: "move", index: 4 }));
+  await xClient.waitFor(
+    (message) =>
+      message.t === "game" && message.view?.matches?.[0]?.board?.[4] === "O",
+    8000,
+    xIndex,
+  );
+
+  const tttStopIndex = oClient.messages.length;
+  xClient.ws.send(JSON.stringify({ t: "game", a: "stop" }));
+  await oClient.waitFor(
     (message) => message.t === "game" && message.a === "stop",
     8000,
-    tttIndex[1],
+    tttStopIndex,
   );
 
   const rpsIndex = clients.map((client) => client.messages.length);

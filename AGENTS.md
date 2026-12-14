@@ -269,7 +269,7 @@ going offline.” plus a yellow **Donate here** button — and the chat top bar
 also carries a “☕ Donate” pill. Both open
 the internal `/donate` screen (SPA fallback like `/chat`). That page has
 playful begging copy and one outbound CTA:
-`https://buymeacoffee.com/leeonjohnwc` (new tab, `rel="noopener noreferrer"`).
+`https://buymeacoffee.com/aayushiiii` (new tab, `rel="noopener noreferrer"`).
 It is the only external purchase link; there is no paywall and no token card.
 Do not copy the reference site’s token card or branding.
 

@@ -40,6 +40,7 @@ const CONFIG_SOURCES = ["/api/config", "/config.json"];
 const dom = {
   landing: document.getElementById("screen-landing"),
   donate: document.getElementById("screen-donate"),
+  play: document.getElementById("screen-play"),
   chat: document.getElementById("screen-chat"),
   start: document.getElementById("start-button"),
   home: document.getElementById("home-button"),
@@ -71,10 +72,13 @@ let client = null;
 let turnstileWidget = null;
 let turnstilePromise = null;
 let verifying = false;
+// A game picked on /play (or /chat?game=…), started once the room arrives.
+let preferredGame = "";
 
 function setScreen(name) {
   dom.landing.hidden = name !== "landing";
   dom.donate.hidden = name !== "donate";
+  if (dom.play) dom.play.hidden = name !== "play";
   dom.chat.hidden = name !== "chat";
   if (name !== "chat") setGameMenu(false);
   document.body.dataset.screen = name;
@@ -83,11 +87,17 @@ function setScreen(name) {
       ? "Chat — 4 strangers"
       : name === "donate"
         ? "Donate — 4 strangers"
-        : "4 strangers — anonymous group chat with strangers";
+        : name === "play"
+          ? "Games — 4 strangers"
+          : "4 strangers — anonymous group chat with strangers";
 }
 
 function isChatPath(pathname) {
   return pathname === "/chat" || pathname === "/chat.html";
+}
+
+function isPlayPath(pathname) {
+  return pathname === "/play" || pathname === "/play.html";
 }
 
 function isDonatePath(pathname) {
@@ -119,8 +129,44 @@ function showDonate(push = true) {
   }
   ticket = "";
   turnstileWidget = null;
+  preferredGame = "";
   if (push) syncPath("/donate");
   setScreen("donate");
+}
+
+function showPlay(push = true) {
+  if (client) {
+    client.destroy();
+    client = null;
+  }
+  ticket = "";
+  turnstileWidget = null;
+  preferredGame = "";
+  if (push) syncPath("/play");
+  setScreen("play");
+}
+
+const GAME_KINDS = ["ttt", "rps", "race", "charades"];
+
+/**
+ * "Start Playing": enter the normal chat room, then open the chosen game once
+ * the room roster arrives. Verification still gates entry when it is enabled.
+ */
+function openGame(game) {
+  if (!GAME_KINDS.includes(game)) return;
+  preferredGame = game;
+
+  if (config.verify && config.siteKey && !ticket) {
+    showLanding();
+    void beginVerification(false);
+    return;
+  }
+
+  enterChat(true);
+  const url = `/chat?game=${game}`;
+  if (`${window.location.pathname}${window.location.search}` !== url) {
+    window.history.replaceState({}, "", url);
+  }
 }
 
 function enterChat(push = true) {
@@ -142,6 +188,7 @@ function leaveChat(push = true) {
 
   ticket = "";
   turnstileWidget = null;
+  preferredGame = "";
   if (push) syncPath("/");
   showLanding();
 }
@@ -152,7 +199,15 @@ function route() {
     return;
   }
 
+  if (isPlayPath(window.location.pathname)) {
+    showPlay(false);
+    return;
+  }
+
   if (isChatPath(window.location.pathname)) {
+    const game = new URLSearchParams(window.location.search).get("game");
+    preferredGame = GAME_KINDS.includes(game) ? game : "";
+
     if (config.verify && !ticket) {
       showLanding();
       beginVerification(true);
@@ -240,7 +295,7 @@ function memberFromMessage(value) {  if (!value || typeof value !== "object") re
     handle:
       typeof value.handle === "string" && value.handle
         ? value.handle
-        : "Stranger",
+        : "Guest",
   };
 }
 
@@ -690,6 +745,12 @@ class ChatClient {
 
         this.render();
         if (isNewRoom) dom.input.focus();
+
+        // A game picked on /play opens as soon as the room exists.
+        if (preferredGame && !this.game) {
+          this.send({ t: "game", a: "start", game: preferredGame });
+          preferredGame = "";
+        }
         break;
       }
 
@@ -709,7 +770,7 @@ class ChatClient {
                 handle:
                   typeof message.handle === "string" && message.handle
                     ? message.handle
-                    : "Stranger",
+                    : "Guest",
               }
             : null);
         this.clearTypingPeer(from);
@@ -736,7 +797,7 @@ class ChatClient {
         const known =
           this.members.find((member) => member.id === id) ??
           memberFromMessage(message) ?? {
-            handle: "A stranger",
+            handle: "Someone",
             code: "",
           };
 
@@ -787,6 +848,10 @@ class ChatClient {
     if (message.a === "error" && typeof message.message === "string") {
       this.pushSystem(message.message);
     }
+  }
+
+  startGame(kind) {
+    this.send({ t: "game", a: "start", game: kind });
   }
 
   pushMessage(text, kind, member) {
@@ -899,7 +964,7 @@ class ChatClient {
       return;
     }
 
-    dom.typingLabel.textContent = `${count} strangers are typing`;
+    dom.typingLabel.textContent = `${count} people are typing`;
   }
 
   sendTyping(on) {
@@ -1004,7 +1069,7 @@ class ChatClient {
 
         meta.append(
           document.createTextNode(
-            message.handle || message.name || "Stranger",
+            message.handle || message.name || "Guest",
           ),
         );
 
@@ -1074,20 +1139,12 @@ class ChatClient {
     }
 
     dom.gameBar.hidden = false;
-    const nodes = [
-      element(
-        "div",
-        "game-bar__head",
-        element(
-          "span",
-          "game-bar__title",
-          view.kind === "ttt" ? "Tic-Tac-Toe" : "Rock Paper Scissors",
-        ),
-      ),
-    ];
+    const nodes = [];
 
     if (view.kind === "ttt") nodes.push(...this.renderTtt(view));
-    else nodes.push(...this.renderRps(view));
+    else if (view.kind === "rps") nodes.push(...this.renderRps(view));
+    else if (view.kind === "race") nodes.push(...this.renderRace(view));
+    else if (view.kind === "charades") nodes.push(...this.renderCharades(view));
 
     dom.gameBar.replaceChildren(...nodes);
   }
@@ -1095,83 +1152,36 @@ class ChatClient {
   renderTtt(view) {
     const nodes = [];
     const players = Array.isArray(view.players) ? view.players : [];
-    const marks = view.marks ?? {};
-    const board = Array.isArray(view.board) ? view.board : Array(9).fill(null);
+    const matches = Array.isArray(view.matches) ? view.matches : [];
     const mine = players.find((player) => player.id === this.you);
 
-    const roster = players
-      .map((player) => `${marks[player.id] ?? "?"} ${player.handle}${player.bot ? " 🤖" : ""}`)
-      .join("  vs  ");
-    if (roster) nodes.push(element("p", "game-bar__note", roster));
-
-    if (view.status === "waiting") {
-      nodes.push(element("p", "game-bar__note", "Waiting for a second player…"));
+    if (view.status !== "done" && players.length < 4) {
       if (!mine) {
         nodes.push(
-          this.gameButton("Join game", "game-btn--primary", () =>
-            this.send({ t: "game", a: "join" }),
+          element(
+            "div",
+            "game-actions",
+            this.gameButton("Join game", "game-btn--primary", () =>
+              this.send({ t: "game", a: "join" }),
+            ),
           ),
         );
+      } else if (matches.length === 0) {
+        nodes.push(element("p", "game-note", "Waiting for an opponent…"));
       }
     }
 
-    if (players.length > 0) {
-      const grid = element("div", "ttt");
-      for (let index = 0; index < 9; index += 1) {
-        const mark = board[index] ?? "";
-        const winning = Array.isArray(view.winningLine)
-          ? view.winningLine.includes(index)
-          : false;
-        const isMine = Boolean(mark) && mark === marks[this.you];
-        const cell = element(
-          "button",
-          `ttt__cell${isMine ? " ttt__cell--mine" : ""}${winning ? " ttt__cell--win" : ""}`,
-          mark || "·",
-        );
-        cell.type = "button";
-        const canPlay =
-          view.status === "playing" &&
-          Boolean(mine) &&
-          view.turn === this.you &&
-          !mark;
-        cell.disabled = !canPlay;
-        if (canPlay) {
-          cell.addEventListener("click", () =>
-            this.send({ t: "game", a: "move", index }),
-          );
-        }
-        grid.append(cell);
-      }
-      nodes.push(grid);
-    }
-
-    if (view.status === "playing") {
-      const turn = players.find((player) => player.id === view.turn);
+    for (const [index, match] of matches.entries()) {
       nodes.push(
-        element(
-          "p",
-          "game-bar__note",
-          view.turn === this.you ? "Your turn." : `${turn?.handle ?? "They"}'s turn…`,
-        ),
+        this.renderTttMatch(match, matches.length > 1 ? index + 1 : 0),
       );
     }
 
-    if (view.status === "done") {
-      const winner = players.find((player) => player.id === view.winner);
-      nodes.push(
-        element(
-          "p",
-          "game-bar__note",
-          winner ? `${winner.handle} wins!` : "It's a draw.",
-        ),
-      );
-    }
-
-    const row = element("div", "game-bar__row");
+    const row = element("div", "game-actions");
     if (view.status === "done") {
       row.append(
         this.gameButton("Play again", "game-btn--primary", () =>
-          this.send({ t: "game", a: "start", game: "ttt" }),
+          this.startGame("ttt"),
         ),
       );
     }
@@ -1187,6 +1197,281 @@ class ChatClient {
     return nodes;
   }
 
+  renderTttMatch(match, boardNumber) {
+    const card = element("div", "game-card");
+    const matchPlayers = Array.isArray(match.players) ? match.players : [];
+    const marks = match.marks ?? {};
+    const board = Array.isArray(match.board) ? match.board : Array(9).fill(null);
+    const inMatch = matchPlayers.some((player) => player.id === this.you);
+
+    const head = element("div", "game-card__head");
+    const statusText =
+      match.status === "playing"
+        ? "in play"
+        : match.reason === "Player left"
+          ? "abandoned"
+          : "finished";
+    head.append(
+      element("span", "game-card__title", "Tic-Tac-Toe"),
+      element(
+        "span",
+        "game-card__meta",
+        boardNumber ? `Board ${boardNumber} · ${statusText}` : statusText,
+      ),
+    );
+    card.append(head);
+
+    const duel = element("div", "game-duel");
+    for (const [index, player] of matchPlayers.entries()) {
+      if (index > 0) duel.append(element("span", "game-duel__vs", "vs"));
+      const active = match.status === "playing" && match.turn === player.id;
+      const side = element(
+        "span",
+        `game-duel__side${active ? " game-duel__side--active" : ""}`,
+      );
+      const flag = createFlagImage(player.code ?? "");
+      if (flag) side.append(flag);
+      side.append(
+        element(
+          "span",
+          "game-duel__name",
+          `${player.handle}${player.id === this.you ? " (you)" : ""}`,
+        ),
+      );
+      duel.append(side);
+    }
+    card.append(duel);
+
+    const grid = element("div", "ttt");
+    for (let index = 0; index < 9; index += 1) {
+      const mark = board[index] ?? "";
+      const owner = mark
+        ? matchPlayers.find((player) => marks[player.id] === mark)
+        : null;
+      const winning = Array.isArray(match.winningLine)
+        ? match.winningLine.includes(index)
+        : false;
+
+      const cell = element(
+        "button",
+        `ttt__cell${winning ? " ttt__cell--win" : ""}${owner?.id === this.you ? " ttt__cell--mine" : ""}`,
+      );
+      cell.type = "button";
+
+      if (owner) {
+        const flag = createFlagImage(owner.code ?? "");
+        if (flag) cell.append(flag);
+        else cell.textContent = "🌍";
+        cell.setAttribute("aria-label", owner.handle);
+      } else {
+        cell.textContent = "·";
+        cell.setAttribute("aria-label", "empty");
+      }
+
+      const canPlay =
+        match.status === "playing" &&
+        inMatch &&
+        match.turn === this.you &&
+        !mark;
+      cell.disabled = !canPlay;
+      if (canPlay) {
+        cell.addEventListener("click", () =>
+          this.send({ t: "game", a: "move", index }),
+        );
+      }
+      grid.append(cell);
+    }
+    card.append(grid);
+
+    if (match.status === "playing") {
+      const turn = matchPlayers.find((player) => player.id === match.turn);
+      card.append(
+        element(
+          "p",
+          "game-note",
+          match.turn === this.you
+            ? "Your turn."
+            : `${turn?.handle ?? "They"}'s turn…`,
+        ),
+      );
+    } else {
+      const winner = matchPlayers.find((player) => player.id === match.winner);
+      card.append(
+        element(
+          "p",
+          "game-note",
+          match.reason === "Player left"
+            ? `${winner?.handle ?? "The other player"} wins — opponent left.`
+            : winner
+              ? `${winner.handle} wins!`
+              : "It's a draw.",
+        ),
+      );
+    }
+
+    return card;
+  }
+
+  renderRace(view) {
+    const card = element("div", "game-card");
+    const players = Array.isArray(view.players) ? view.players : [];
+    const scores = view.score ?? {};
+    const rounds = view.rounds ?? 3;
+
+    const head = element("div", "game-card__head");
+    head.append(
+      element("span", "game-card__title", "Typing Race"),
+      element(
+        "span",
+        "game-card__meta",
+        `Round ${Math.min(view.round ?? 1, rounds)}/${rounds}`,
+      ),
+    );
+    card.append(head);
+
+    card.append(element("blockquote", "race__phrase", view.phrase ?? ""));
+
+    const duel = element("div", "game-duel");
+    for (const player of players) {
+      const side = element("span", "game-duel__side");
+      const flag = createFlagImage(player.code ?? "");
+      if (flag) side.append(flag);
+      side.append(
+        element("span", "game-duel__name", player.handle),
+        element("span", "game-duel__score", String(scores[player.id] ?? 0)),
+      );
+      duel.append(side);
+    }
+    card.append(duel);
+
+    if (view.revealed) {
+      const winner = players.find((player) => player.id === view.roundWinner);
+      card.append(
+        element(
+          "p",
+          "game-note",
+          winner ? `${winner.handle} typed it first!` : "Nobody made it in time.",
+        ),
+      );
+    } else {
+      card.append(
+        element(
+          "p",
+          "game-note",
+          "Type the sentence exactly in the chat box. First one wins the round.",
+        ),
+      );
+    }
+
+    const row = element("div", "game-actions");
+    if (view.status === "done") {
+      row.append(
+        this.gameButton("Play again", "game-btn--primary", () =>
+          this.startGame("race"),
+        ),
+      );
+    }
+    row.append(
+      this.gameButton("Stop game", "game-btn--danger", () =>
+        this.send({ t: "game", a: "stop" }),
+      ),
+    );
+    card.append(row);
+
+    return [card];
+  }
+
+  renderCharades(view) {
+    const card = element("div", "game-card");
+    const players = Array.isArray(view.players) ? view.players : [];
+    const scores = view.score ?? {};
+    const drawer = view.drawer;
+    const isDrawer = drawer && drawer.id === this.you;
+    const rounds = view.rounds ?? 3;
+
+    const head = element("div", "game-card__head");
+    head.append(
+      element("span", "game-card__title", "Emoji Charades"),
+      element(
+        "span",
+        "game-card__meta",
+        `Round ${Math.min(view.round ?? 1, rounds)}/${rounds}`,
+      ),
+    );
+    card.append(head);
+
+    if (drawer) {
+      card.append(
+        element(
+          "p",
+          "game-note",
+          isDrawer
+            ? "You're drawing."
+            : `${drawer.handle} is drawing${drawer.bot ? "" : ""}.`,
+        ),
+      );
+    }
+
+    if (isDrawer && view.word) {
+      card.append(element("p", "charades__word", view.word));
+      card.append(element("p", "game-note", "Act it out with emojis only."));
+    } else if (view.revealed) {
+      card.append(
+        element("p", "charades__word", `It was “${view.answer ?? "?"}”`),
+      );
+    } else {
+      card.append(element("p", "charades__mask", view.mask ?? ""));
+      card.append(
+        element(
+          "p",
+          "game-note",
+          `Category: ${view.category ?? "?"} · guess in the chat`,
+        ),
+      );
+    }
+
+    if (view.revealed) {
+      const solver = players.find((player) => player.id === view.solvedBy);
+      card.append(
+        element(
+          "p",
+          "game-note",
+          solver ? `${solver.handle} got it!` : "Nobody got it.",
+        ),
+      );
+    }
+
+    const duel = element("div", "game-duel");
+    for (const player of players) {
+      duel.append(
+        element(
+          "span",
+          "game-duel__side",
+          element("span", "game-duel__name", player.handle),
+          element("span", "game-duel__score", String(scores[player.id] ?? 0)),
+        ),
+      );
+    }
+    card.append(duel);
+
+    const row = element("div", "game-actions");
+    if (view.status === "done") {
+      row.append(
+        this.gameButton("Play again", "game-btn--primary", () =>
+          this.startGame("charades"),
+        ),
+      );
+    }
+    row.append(
+      this.gameButton("Stop game", "game-btn--danger", () =>
+        this.send({ t: "game", a: "stop" }),
+      ),
+    );
+    card.append(row);
+
+    return [card];
+  }
+
   renderRps(view) {
     const nodes = [];
     const players = Array.isArray(view.players) ? view.players : [];
@@ -1194,15 +1479,43 @@ class ChatClient {
     const mine = players.find((player) => player.id === this.you);
     const emoji = { rock: "✊", paper: "✋", scissors: "✌️" };
 
-    const roster = players
-      .map((player) => `${player.handle}${player.bot ? " 🤖" : ""} ${score[player.id] ?? 0}`)
-      .join("  –  ");
-    nodes.push(element("p", "game-bar__note", `Round ${view.round} · ${roster}`));
+    const card = element("div", "game-card");
+
+    const head = element("div", "game-card__head");
+    head.append(
+      element("span", "game-card__title", "Rock Paper Scissors"),
+      element("span", "game-card__meta", `Round ${view.round} · first to 2`),
+    );
+    card.append(head);
+
+    const duel = element("div", "game-duel");
+    for (const [index, player] of players.entries()) {
+      if (index > 0) duel.append(element("span", "game-duel__vs", "vs"));
+      const champion = (score[player.id] ?? 0) >= 2;
+      const side = element(
+        "span",
+        `game-duel__side${champion ? " game-duel__side--active" : ""}`,
+      );
+      const flag = createFlagImage(player.code ?? "");
+      if (flag) side.append(flag);
+      side.append(
+        element(
+          "span",
+          "game-duel__name",
+          `${player.handle}${player.id === this.you ? " (you)" : ""}`,
+        ),
+      );
+      side.append(
+        element("span", "game-duel__score", String(score[player.id] ?? 0)),
+      );
+      duel.append(side);
+    }
+    card.append(duel);
 
     if (view.status === "waiting") {
-      nodes.push(element("p", "game-bar__note", "Waiting for an opponent…"));
+      card.append(element("p", "game-note", "Waiting for an opponent…"));
       if (!mine) {
-        nodes.push(
+        card.append(
           this.gameButton("Join game", "game-btn--primary", () =>
             this.send({ t: "game", a: "join" }),
           ),
@@ -1222,15 +1535,15 @@ class ChatClient {
           ["scissors", "Scissors"],
         ]) {
           row.append(
-            this.gameButton(`${emoji[choice]} ${label}`, "", () =>
+            this.gameButton(`${emoji[choice]} ${label}`, "rps__choice", () =>
               this.send({ t: "game", a: "pick", choice }),
             ),
           );
         }
-        nodes.push(row);
+        card.append(row);
       } else if (picked) {
-        nodes.push(
-          element("p", "game-bar__note", "Choice locked. Waiting for the round…"),
+        card.append(
+          element("p", "game-note", "Choice locked. Waiting for the round…"),
         );
       }
 
@@ -1238,9 +1551,7 @@ class ChatClient {
         const names = players
           .filter((player) => ready.includes(player.id))
           .map((player) => player.handle);
-        nodes.push(
-          element("p", "game-bar__note", `Ready: ${names.join(", ")}`),
-        );
+        card.append(element("p", "game-note", `Ready: ${names.join(", ")}`));
       }
     }
 
@@ -1249,18 +1560,23 @@ class ChatClient {
       const reveal = element("div", "rps__reveal");
       for (const player of players) {
         reveal.append(
-          element("span", "", `${player.handle}: ${emoji[picks[player.id]] ?? "?"}`),
+          element(
+            "div",
+            "rps__reveal-side",
+            element("span", "rps__emoji", emoji[picks[player.id]] ?? "?"),
+            element("span", "game-note", player.handle),
+          ),
         );
       }
-      nodes.push(reveal);
+      card.append(reveal);
 
       const roundWinner = players.find(
         (player) => player.id === view.roundWinner,
       );
-      nodes.push(
+      card.append(
         element(
           "p",
-          "game-bar__note",
+          "game-note",
           roundWinner
             ? `${roundWinner.handle} takes the round.`
             : "Tie. Nobody scores.",
@@ -1270,22 +1586,20 @@ class ChatClient {
 
     if (view.status === "done") {
       const champion = players.find((player) => player.id === view.winner);
-      nodes.push(
+      card.append(
         element(
           "p",
-          "game-bar__note",
-          champion
-            ? `${champion.handle} wins the match!`
-            : "Match over.",
+          "game-note",
+          champion ? `${champion.handle} wins the match!` : "Match over.",
         ),
       );
     }
 
-    const row = element("div", "game-bar__row");
+    const row = element("div", "game-actions");
     if (view.status === "done") {
       row.append(
         this.gameButton("Play again", "game-btn--primary", () =>
-          this.send({ t: "game", a: "start", game: "rps" }),
+          this.startGame("rps"),
         ),
       );
     }
@@ -1296,8 +1610,9 @@ class ChatClient {
         ),
       );
     }
-    if (row.childNodes.length > 0) nodes.push(row);
+    if (row.childNodes.length > 0) card.append(row);
 
+    nodes.push(card);
     return nodes;
   }
 }
@@ -1484,6 +1799,28 @@ dom.start.addEventListener("click", (event) => {
   }
 });
 
+document.querySelectorAll("[data-play-game]").forEach((card) => {
+  card.addEventListener("click", () => {
+    openGame(card.getAttribute("data-play-game"));
+  });
+});
+
+document.querySelectorAll("[data-chat-link]").forEach((link) => {
+  link.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    enterChat(true);
+  });
+});
+
+document.querySelectorAll("[data-play-link]").forEach((link) => {
+  link.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    showPlay(true);
+  });
+});
+
 dom.verifyRetry.addEventListener("click", () => {
   void beginVerification(false);
 });
@@ -1549,7 +1886,7 @@ dom.gameMenu?.querySelectorAll("[data-game-start]").forEach((button) => {
   button.addEventListener("click", () => {
     const game = button.getAttribute("data-game-start");
     if (!game) return;
-    client?.send({ t: "game", a: "start", game });
+    client?.startGame(game);
     setGameMenu(false);
   });
 });
@@ -1577,9 +1914,52 @@ async function loadCountryHint() {
   }
 }
 
+async function loadAds() {
+  // Direct sponsors only: images are hosted in public/ads, no third-party
+  // pixels. An empty entry keeps the "your ad here" placeholder.
+  try {
+    const response = await fetch("/ads.json", { cache: "no-store" });
+    if (!response.ok) return;
+
+    const ads = await response.json();
+    if (!ads || typeof ads !== "object") return;
+
+    for (const [slot, ad] of Object.entries(ads)) {
+      if (!ad || typeof ad.image !== "string" || !ad.image) continue;
+      if (typeof ad.href !== "string" || !ad.href) continue;
+
+      const container = document.querySelector(`[data-ad-slot="${slot}"]`);
+      if (!container) continue;
+
+      const link = document.createElement("a");
+      link.className = `${container.className} sponsor-slot--filled`;
+      link.href = ad.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer sponsored";
+
+      const image = document.createElement("img");
+      image.className = "sponsor-slot__image";
+      image.src = ad.image;
+      image.alt = typeof ad.alt === "string" ? ad.alt : "";
+      image.loading = "lazy";
+      image.decoding = "async";
+
+      const badge = document.createElement("span");
+      badge.className = "sponsor-slot__badge";
+      badge.textContent = "Ad";
+
+      link.append(image, badge);
+      container.replaceWith(link);
+    }
+  } catch {
+    // No ads configured: the placeholders stay.
+  }
+}
+
 async function boot() {
   await loadConfig();
   await loadCountryHint();
+  await loadAds();
   route();
 }
 

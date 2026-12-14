@@ -185,7 +185,7 @@ real message.
 
 A “☕ Donate” pill at the top of the landing page and chat top bar opens
 `/donate`: playful begging copy plus one button to
-<https://buymeacoffee.com/leeonjohnwc>. No paywall, no token card.
+<https://buymeacoffee.com/aayushiiii>. No paywall, no token card.
 
 ## Hibernation
 

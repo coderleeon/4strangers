@@ -291,7 +291,9 @@ async function serveStatic(request, response, url) {
     pathname === "/chat" ||
     pathname === "/chat/" ||
     pathname === "/donate" ||
-    pathname === "/donate/";
+    pathname === "/donate/" ||
+    pathname === "/play" ||
+    pathname === "/play/";
 
   const target = isSpaRoute ? "/index.html" : pathname;
   const filePath = resolve(PUBLIC_DIR, `.${target}`);

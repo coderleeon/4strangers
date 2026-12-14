@@ -79,9 +79,73 @@
               </button>
             </div>
 
-            <a id="start-button" class="btn" href="/chat">Start Chatting</a>
+            <div class="landing__actions">
+              <a id="start-button" class="btn" href="/chat">Start Chatting</a>
+              <a id="play-button" class="btn btn--ghost" href="/play" data-play-link>🎮 Start Playing</a>
+            </div>
           </div>
         </main>
+
+        <section class="sponsors" aria-labelledby="sponsors-title">
+          <div class="sponsors__inner">
+            <p class="sponsors__eyebrow">Sponsored slots</p>
+            <h2 id="sponsors-title" class="sponsors__title">Put your brand in front of strangers.</h2>
+            <p class="sponsors__text">
+              Direct sponsorship, no ad networks and no trackers. Prices per
+              week; payment via Buy Me a Coffee only after we confirm your slot.
+            </p>
+
+            <div class="sponsors__grid">
+              <a
+                class="sponsor-slot sponsor-slot--jumbo"
+                data-ad-slot="jumbo"
+                href="mailto:aayushi.work1@gmail.com?subject=Ad%20slot%20on%204strangers"
+              >
+                <span class="sponsor-slot__label">Your ad here</span>
+                <span class="sponsor-slot__price">Jupiter · $100 / week</span>
+              </a>
+              <a
+                class="sponsor-slot sponsor-slot--main"
+                data-ad-slot="main"
+                href="mailto:aayushi.work1@gmail.com?subject=Ad%20slot%20on%204strangers"
+              >
+                <span class="sponsor-slot__label">Your ad here</span>
+                <span class="sponsor-slot__price">Saturn · $85 / week</span>
+              </a>
+              <a
+                class="sponsor-slot sponsor-slot--middle"
+                data-ad-slot="middle"
+                href="mailto:aayushi.work1@gmail.com?subject=Ad%20slot%20on%204strangers"
+              >
+                <span class="sponsor-slot__label">Your ad here</span>
+                <span class="sponsor-slot__price">Uranus · $85 / week</span>
+              </a>
+              <a
+                class="sponsor-slot sponsor-slot--small"
+                data-ad-slot="small1"
+                href="mailto:aayushi.work1@gmail.com?subject=Ad%20slot%20on%204strangers"
+              >
+                <span class="sponsor-slot__label">Your ad here</span>
+                <span class="sponsor-slot__price">Neptune · $50 / week</span>
+              </a>
+              <a
+                class="sponsor-slot sponsor-slot--small"
+                data-ad-slot="small2"
+                href="mailto:aayushi.work1@gmail.com?subject=Ad%20slot%20on%204strangers"
+              >
+                <span class="sponsor-slot__label">Your ad here</span>
+                <span class="sponsor-slot__price">Earth · $50 / week</span>
+              </a>
+            </div>
+
+            <a
+              class="btn btn--ghost sponsors__cta"
+              href="mailto:aayushi.work1@gmail.com?subject=Ad%20slot%20on%204strangers"
+            >
+              Book a slot
+            </a>
+          </div>
+        </section>
 
         <footer class="landing__footer">
           <div class="foot">
@@ -120,17 +184,92 @@
             </ul>
             <a
               class="btn donate__cta"
-              href="https://buymeacoffee.com/leeonjohnwc"
+              href="https://buymeacoffee.com/aayushiiii"
               target="_blank"
               rel="noopener noreferrer"
             >
               Buy me a coffee
             </a>
-            <p class="donate__note">buymeacoffee.com/leeonjohnwc</p>
+            <p class="donate__note">buymeacoffee.com/aayushiiii</p>
             <p>
               <a class="donate__back" href="/" data-home-link>Back to chatting →</a>
             </p>
           </div>
+        </main>
+
+        <footer class="landing__footer">
+          <div class="foot">
+            <p>4strangers · treat the strangers on the other side with kindness</p>
+          </div>
+        </footer>
+      </section>
+
+      <section id="screen-play" class="play-page" hidden aria-labelledby="play-title">
+        <header class="site-top">
+          <a class="brand brand--small" href="/" data-home-link aria-label="4 strangers home">
+            <img
+              class="brand__logo"
+              src="/logo.svg"
+              alt=""
+              width="26"
+              height="26"
+            />
+            <span class="brand__name">4 strangers</span>
+          </a>
+          <a class="back-link" href="/" data-home-link>← Back</a>
+        </header>
+
+        <main class="play__main">
+          <div class="play__head">
+            <h1 id="play-title" class="play__title">Pick a game.</h1>
+            <p class="play__text">
+              You still land in a chat room with strangers — the game just
+              opens on top of it. Chat stays available the whole time.
+            </p>
+          </div>
+
+          <div class="play__grid">
+            <button class="play-card" type="button" data-play-game="ttt">
+              <span class="play-card__icon" aria-hidden="true">#️⃣</span>
+              <span class="play-card__name">Tic-Tac-Toe</span>
+              <span class="play-card__desc">Claim a board and outplay a stranger.</span>
+              <span class="play-card__badge">1v1</span>
+            </button>
+            <button class="play-card" type="button" data-play-game="rps">
+              <span class="play-card__icon" aria-hidden="true">✌️</span>
+              <span class="play-card__name">Rock Paper Scissors</span>
+              <span class="play-card__desc">Best of three. No excuses.</span>
+              <span class="play-card__badge">1v1</span>
+            </button>
+            <button class="play-card" type="button" data-play-game="race">
+              <span class="play-card__icon" aria-hidden="true">⌨️</span>
+              <span class="play-card__name">Typing Race</span>
+              <span class="play-card__desc">Everyone races to type the same cursed sentence.</span>
+              <span class="play-card__badge">room</span>
+            </button>
+            <button class="play-card" type="button" data-play-game="charades">
+              <span class="play-card__icon" aria-hidden="true">🎭</span>
+              <span class="play-card__name">Emoji Charades</span>
+              <span class="play-card__desc">One draws in emojis, everyone else guesses.</span>
+              <span class="play-card__badge">room</span>
+            </button>
+            <button class="play-card play-card--soon" type="button" disabled>
+              <span class="play-card__icon" aria-hidden="true">👥</span>
+              <span class="play-card__name">Tic-Tac-Toe Teams</span>
+              <span class="play-card__desc">Two teams share one board.</span>
+              <span class="play-card__badge play-card__badge--soon">2v2 · soon</span>
+            </button>
+            <button class="play-card play-card--soon" type="button" disabled>
+              <span class="play-card__icon" aria-hidden="true">🏆</span>
+              <span class="play-card__name">RPS Tournament</span>
+              <span class="play-card__desc">Four players, one champion.</span>
+              <span class="play-card__badge play-card__badge--soon">4 players · soon</span>
+            </button>
+          </div>
+
+          <p class="play__foot">
+            <a class="play__chat-link" href="/chat" data-chat-link>Just chat instead →</a>
+          </p>
         </main>
 
         <footer class="landing__footer">
@@ -164,11 +303,11 @@
                 id="game-button"
                 class="game-toggle"
                 type="button"
-                disabled
-                aria-disabled="true"
-                title="Games are coming soon"
+                aria-label="Games"
+                aria-expanded="false"
+                aria-controls="game-menu"
               >
-                🎮 Games soon
+                🎮 <span class="game-toggle__label">Games</span>
               </button>
               <a class="donate-link donate-link--chat" href="/donate" data-donate-link>☕ Donate</a>
             </div>
@@ -178,6 +317,8 @@
         <div id="game-menu" class="game-menu" hidden>
           <button class="game-chip" type="button" data-game-start="ttt">Tic-Tac-Toe</button>
           <button class="game-chip" type="button" data-game-start="rps">Rock Paper Scissors</button>
+          <button class="game-chip" type="button" data-game-start="race">Typing Race</button>
+          <button class="game-chip" type="button" data-game-start="charades">Emoji Charades</button>
         </div>
 
         <div class="bar">

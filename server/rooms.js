@@ -49,6 +49,68 @@ const RPS_WINS = 2;
 const RPS_PICK_MS = 10_000;
 const RPS_REVEAL_MS = 2_600;
 
+/* ------------------------------------------------------- typing race rules */
+
+const RACE_ROUNDS = 3;
+const RACE_MS = 20_000;
+const RACE_REVEAL_MS = 2_500;
+const RACE_PHRASES = [
+  "the quick brown fox owes me money",
+  "my wifi is held together by hope",
+  "i am not a robot i promise",
+  "the microwave is winning",
+  "404 feelings not found",
+  "my last brain cell is buffering",
+  "please do not feed the developers",
+  "i put the pro in procrastination",
+  "my code works and i dont know why",
+  "i have 99 tabs and no answers",
+  "send snacks not bugs",
+  "this sentence is a scam",
+  "i survived the loading screen",
+  "touch grass they said",
+];
+
+/* ------------------------------------------------------- emoji charades rules */
+
+const CHARADES_ROUNDS = 3;
+const CHARADES_MS = 45_000;
+const CHARADES_WORDS = [
+  ["pizza", "food"],
+  ["sushi", "food"],
+  ["coffee", "drink"],
+  ["popcorn", "food"],
+  ["elephant", "animal"],
+  ["penguin", "animal"],
+  ["octopus", "animal"],
+  ["snake", "animal"],
+  ["rainbow", "nature"],
+  ["volcano", "nature"],
+  ["thunderstorm", "nature"],
+  ["desert", "place"],
+  ["airport", "place"],
+  ["gym", "place"],
+  ["hospital", "place"],
+  ["guitar", "object"],
+  ["umbrella", "object"],
+  ["toothbrush", "object"],
+  ["rocket", "object"],
+  ["clock", "object"],
+  ["wedding", "event"],
+  ["birthday", "event"],
+  ["traffic jam", "event"],
+  ["exam", "event"],
+  ["swimming", "action"],
+  ["dancing", "action"],
+  ["sleeping", "action"],
+  ["arguing", "action"],
+];
+const CHARADES_EMOJI = [
+  "🍕", "🔥", "🤌", "🐘", "🎸", "☂️", "🚀", "⏰", "🌈", "🌋", "⛈️", "🏜️",
+  "✈️", "🏋️", "🏥", "💍", "🎂", "🚗", "📝", "🏊", "💃", "😴", "😤", "🥑",
+  "🍿", "☕", "🍣", "🐧", "🐍", "🪥", "🌮", "🎉", "🧠", "🫠", "🦆",
+];
+
 const BOT_COUNTRIES = [
   ["IN", "India"],
   ["PK", "Pakistan"],
@@ -399,8 +461,39 @@ export function countryName(code) {
   }
 }
 
-export function normalizeMessage(raw) {
-  if (typeof raw !== "string") return null;
+/** Lowercase, letters/numbers/spaces only - used to compare race and charade guesses. */
+function normalizeGameText(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} ]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** A near miss for the typing race: bots must never actually win it. */
+function typoOf(phrase) {
+  const words = phrase.split(" ");
+  if (words.length > 2 && Math.random() < 0.5) {
+    words.splice(Math.floor(Math.random() * words.length), 1);
+    return words.join(" ");
+  }
+
+  const index = Math.floor(Math.random() * phrase.length);
+  const swap = phrase[index] === " " ? "e" : " ";
+  return phrase.slice(0, index) + swap + phrase.slice(index + 1);
+}
+
+/** "pizza" with one hint -> "p _ _ _ _"; spaces in the answer are kept. */
+function maskWord(word, hintLevel = 0) {
+  return Array.from(String(word ?? ""))
+    .map((char, index) => {
+      if (char === " ") return " ";
+      return index < hintLevel ? char : "_";
+    })
+    .join(" ");
+}
+
+export function normalizeMessage(raw) {  if (typeof raw !== "string") return null;
 
   const cleaned = raw
     .replace(/\r\n?/g, "\n")
@@ -450,6 +543,66 @@ function fillTemplate(template, context) {
     const pool = BOT_SLOTS[key];
     return pool && pool.length > 0 ? pick(pool) : "";
   });
+}
+
+/**
+ * Winner of a tic-tac-toe board, or null while it is still open.
+ * Returns { mark: "X" | "O" | "draw", line: number[] | null }.
+ */
+function tttResult(board) {
+  for (const line of TTT_LINES) {
+    const [a, b, c] = line;
+    if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+      return { mark: board[a], line };
+    }
+  }
+  return board.every(Boolean) ? { mark: "draw", line: null } : null;
+}
+
+/**
+ * Perfect play: every empty cell is scored by minimax, and one of the best
+ * moves is picked at random so two perfect bots do not replay one game.
+ */
+function bestTttMove(board, mark) {
+  const opponent = mark === "X" ? "O" : "X";
+  let bestScore = -Infinity;
+  let best = [];
+
+  for (let index = 0; index < 9; index += 1) {
+    if (board[index]) continue;
+
+    const next = [...board];
+    next[index] = mark;
+    const score = minimax(next, mark, opponent, false, 0);
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = [index];
+    } else if (score === bestScore) {
+      best.push(index);
+    }
+  }
+
+  return best.length > 0 ? pick(best) : null;
+}
+
+function minimax(board, me, opponent, myTurn, depth) {
+  const result = tttResult(board);
+  if (result) {
+    if (result.mark === "draw") return 0;
+    // Prefer the fastest win / slowest loss.
+    return result.mark === me ? 10 - depth : depth - 10;
+  }
+
+  const scores = [];
+  for (let index = 0; index < 9; index += 1) {
+    if (board[index]) continue;
+    const next = [...board];
+    next[index] = myTurn ? me : opponent;
+    scores.push(minimax(next, me, opponent, !myTurn, depth + 1));
+  }
+
+  return myTurn ? Math.max(...scores) : Math.min(...scores);
 }
 
 function createMember({ code = "", bot = false } = {}) {
@@ -746,7 +899,7 @@ export class Lobby {
     const counts = new Map();
 
     for (const member of room.members) {
-      const base = member.name || "Stranger";
+      const base = member.name || "Guest";
       const seen = (counts.get(base) ?? 0) + 1;
       counts.set(base, seen);
       member.handle = seen === 1 ? base : `${base} ${seen}`;
@@ -795,6 +948,15 @@ export class Lobby {
     );
 
     this.maybeBotReply(room, member);
+    this.gameChatHook(room, member, text);
+  }
+
+  /** Chat is the input for the word-based games. */
+  gameChatHook(room, member, text) {
+    const game = room.game;
+    if (!game) return;
+    if (game.kind === "race") this.raceAttempt(room, game, member, text);
+    else if (game.kind === "charades") this.charadesGuess(room, game, member, text);
   }
 
   typing(member, on) {
@@ -905,40 +1067,72 @@ export class Lobby {
   }
 
   playerEntry(member) {
-    return { id: member.id, handle: member.handle, bot: member.bot };
+    return {
+      id: member.id,
+      handle: member.handle,
+      code: member.code,
+    };
   }
 
-  gameView(game) {
+  gameView(game, member) {
     const view = {
       id: game.id,
       kind: game.kind,
       status: game.status,
       host: game.hostId,
-      players: game.players.map((member) => this.playerEntry(member)),
+      players: game.players.map((entry) => this.playerEntry(entry)),
       winner: game.winner,
       reason: game.reason,
     };
 
     if (game.kind === "ttt") {
-      view.board = [...game.board];
-      view.turn = game.turn;
-      view.winningLine = game.winningLine;
-      view.marks = Object.fromEntries(
-        game.players.map((member, index) => [member.id, index === 0 ? "X" : "O"]),
-      );
-    } else {
+      view.matches = game.matches.map((match) => ({
+        id: match.id,
+        players: match.players.map((entry) => this.playerEntry(entry)),
+        marks: Object.fromEntries(match.marks),
+        board: [...match.board],
+        turn: match.turn,
+        status: match.status,
+        winner: match.winner,
+        winningLine: match.winningLine,
+        reason: match.reason,
+      }));
+    } else if (game.kind === "rps") {
       view.round = game.round;
       view.score = Object.fromEntries(
-        game.players.map((member) => [member.id, game.score.get(member.id) ?? 0]),
+        game.players.map((entry) => [entry.id, game.score.get(entry.id) ?? 0]),
       );
       view.ready = game.players
-        .filter((member) => game.picks.has(member.id))
-        .map((member) => member.id);
+        .filter((entry) => game.picks.has(entry.id))
+        .map((entry) => entry.id);
       view.revealed = game.revealed;
       view.roundWinner = game.roundWinner;
       if (game.revealed) {
         view.picks = Object.fromEntries(game.picks);
       }
+    } else if (game.kind === "race") {
+      view.round = game.round;
+      view.rounds = RACE_ROUNDS;
+      view.phrase = game.phrase;
+      view.score = Object.fromEntries(
+        game.players.map((entry) => [entry.id, game.score.get(entry.id) ?? 0]),
+      );
+      view.revealed = game.revealed;
+      view.roundWinner = game.roundWinner;
+    } else if (game.kind === "charades") {
+      view.round = game.round;
+      view.rounds = CHARADES_ROUNDS;
+      view.drawer = game.drawer ? this.playerEntry(game.drawer) : null;
+      view.category = game.category;
+      view.mask = maskWord(game.word, game.hintLevel);
+      view.score = Object.fromEntries(
+        game.players.map((entry) => [entry.id, game.score.get(entry.id) ?? 0]),
+      );
+      view.revealed = game.revealed;
+      view.solvedBy = game.solvedBy;
+      view.answer = game.revealed ? game.word : null;
+      // Only the drawer sees the word.
+      if (member && member.id === game.drawer?.id) view.word = game.word;
     }
 
     return view;
@@ -946,11 +1140,14 @@ export class Lobby {
 
   broadcastGame(room, game) {
     if (this.rooms.get(room.id) !== room) return;
-    this.broadcastToRoom(room, {
-      t: "game",
-      a: "state",
-      view: this.gameView(game),
-    });
+    for (const member of room.members) {
+      if (member.bot) continue;
+      sendJson(member.ws, {
+        t: "game",
+        a: "state",
+        view: this.gameView(game, member),
+      });
+    }
   }
 
   scheduleGame(room, game, delay, callback) {
@@ -962,16 +1159,20 @@ export class Lobby {
     game.timers.add(timer);
   }
 
+  clearGameTimers(game) {
+    for (const timer of game.timers) clearTimeout(timer);
+    game.timers.clear();
+  }
+
   clearGame(room) {
     const game = room.game;
     if (!game) return;
-    for (const timer of game.timers) clearTimeout(timer);
-    game.timers.clear();
+    this.clearGameTimers(game);
     room.game = null;
   }
 
   startGame(room, member, kind) {
-    if (kind !== "ttt" && kind !== "rps") return;
+    if (!["ttt", "rps", "race", "charades"].includes(kind)) return;
     if (room.game) {
       if (room.game.status !== "done") {
         this.gameError(member, "A game is already running in this room.");
@@ -989,79 +1190,361 @@ export class Lobby {
       winner: null,
       reason: "",
       timers: new Set(),
-      // Tic-tac-toe
-      board: Array(9).fill(null),
-      turn: null,
-      winningLine: null,
-      // Rock-paper-scissors
+      // Tic-tac-toe: up to four seated players, two parallel 1v1 boards.
+      matches: [],
+      // Rock-paper-scissors / typing race
       round: 1,
       score: new Map(),
       picks: new Map(),
       revealed: false,
       roundWinner: null,
+      // Typing race
+      phrase: "",
+      usedPhrases: new Set(),
+      // Emoji charades
+      drawer: null,
+      word: "",
+      category: "",
+      hintLevel: 0,
+      solvedBy: null,
+      usedWords: new Set(),
     };
 
     room.game = game;
     this.broadcastGame(room, game);
 
-    // A lone visitor should still be able to play RPS: a bot takes the seat.
+    if (kind === "race") {
+      game.players = room.members.filter((entry) => !entry.bot);
+      for (const player of game.players) game.score.set(player.id, 0);
+      this.startRaceRound(room, game);
+      return;
+    }
+
+    if (kind === "charades") {
+      game.players = room.members.filter((entry) => !entry.bot);
+      for (const player of game.players) game.score.set(player.id, 0);
+      game.round = 0;
+      this.startCharadesRound(room, game);
+      return;
+    }
+
+    // Bots fill empty seats so a visitor is never stuck alone.
     if (kind === "rps" && this.isSoloRoom(room)) {
       const bot = pick(room.members.filter((entry) => entry.bot));
       if (bot) this.addRpsPlayer(room, game, bot);
     }
+
+    if (kind === "ttt") {
+      if (this.isSoloRoom(room)) {
+        this.botJoinTtt(room, game);
+      } else {
+        // Give another human a few seconds to claim the seat before a bot does.
+        this.scheduleGame(room, game, 8_000, () => {
+          if (game.players.length === 1) this.botJoinTtt(room, game);
+        });
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------- typing race */
+
+  startRaceRound(room, game) {
+    if (room.game !== game) return;
+    this.clearGameTimers(game);
+
+    if (game.round > RACE_ROUNDS) {
+      game.status = "done";
+      const best = game.players.reduce(
+        (top, player) =>
+          (game.score.get(player.id) ?? 0) > (game.score.get(top?.id) ?? -1)
+            ? player
+            : top,
+        null,
+      );
+      game.winner = best && (game.score.get(best.id) ?? 0) > 0 ? best.id : null;
+      game.reason = "best of three";
+      this.broadcastGame(room, game);
+      return;
+    }
+
+    let phrase = pick(RACE_PHRASES);
+    for (let attempt = 0; attempt < 20 && game.usedPhrases.has(phrase); attempt += 1) {
+      phrase = pick(RACE_PHRASES);
+    }
+    game.usedPhrases.add(phrase);
+    game.phrase = phrase;
+    game.revealed = false;
+    game.roundWinner = null;
+    this.broadcastGame(room, game);
+
+    this.scheduleRaceBots(room, game);
+
+    this.scheduleGame(room, game, RACE_MS, () => {
+      if (game.revealed) return;
+      game.revealed = true;
+      this.broadcastGame(room, game);
+      this.scheduleGame(room, game, RACE_REVEAL_MS, () => {
+        game.round += 1;
+        this.startRaceRound(room, game);
+      });
+    });
+  }
+
+  /** Bots type near misses so the room feels busy, but never win by accident. */
+  scheduleRaceBots(room, game) {
+    const bots = room.members.filter((entry) => entry.bot);
+    for (const bot of bots) {
+      if (Math.random() < 0.4) continue;
+      this.scheduleGame(room, game, randomBetween(3_000, 12_000), () => {
+        if (game.revealed) return;
+        this.botSpeak(room, bot, typoOf(game.phrase));
+      });
+    }
+  }
+
+  raceAttempt(room, game, member, text) {
+    if (game.revealed) return;
+    if (!game.players.some((player) => player.id === member.id)) {
+      game.players.push(member);
+      game.score.set(member.id, 0);
+    }
+    if (normalizeGameText(text) !== normalizeGameText(game.phrase)) return;
+
+    game.revealed = true;
+    game.roundWinner = member.id;
+    game.score.set(member.id, (game.score.get(member.id) ?? 0) + 1);
+    this.broadcastGame(room, game);
+
+    this.scheduleGame(room, game, RACE_REVEAL_MS, () => {
+      game.round += 1;
+      this.startRaceRound(room, game);
+    });
+  }
+
+  /* ----------------------------------------------------------- emoji charades */
+
+  startCharadesRound(room, game) {
+    if (room.game !== game) return;
+    this.clearGameTimers(game);
+
+    if (game.round >= CHARADES_ROUNDS) {
+      game.status = "done";
+      const best = game.players.reduce(
+        (top, player) =>
+          (game.score.get(player.id) ?? 0) > (game.score.get(top?.id) ?? -1)
+            ? player
+            : top,
+        null,
+      );
+      game.winner = best && (game.score.get(best.id) ?? 0) > 0 ? best.id : null;
+      game.reason = "three rounds";
+      this.broadcastGame(room, game);
+      return;
+    }
+
+    game.round += 1;
+    game.revealed = false;
+    game.solvedBy = null;
+    game.hintLevel = 0;
+
+    const realPlayers = game.players.filter((entry) => !entry.bot);
+    const solo = this.isSoloRoom(room);
+
+    if (solo) {
+      // Alone: a bot draws (random emojis) and you guess with hints.
+      game.drawer = pick(room.members.filter((entry) => entry.bot)) ?? null;
+    } else {
+      game.drawer = realPlayers[(game.round - 1) % realPlayers.length] ?? null;
+    }
+
+    let entry = pick(CHARADES_WORDS);
+    for (let attempt = 0; attempt < 20 && game.usedWords.has(entry[0]); attempt += 1) {
+      entry = pick(CHARADES_WORDS);
+    }
+    game.usedWords.add(entry[0]);
+    game.word = entry[0];
+    game.category = entry[1];
+
+    this.broadcastGame(room, game);
+
+    if (solo && game.drawer) {
+      const emojis = Array.from(
+        { length: Math.floor(randomBetween(3, 5)) },
+        () => pick(CHARADES_EMOJI),
+      ).join(" ");
+      this.botSpeak(room, game.drawer, emojis);
+    }
+
+    // One extra letter of the mask at 15 s and 30 s.
+    for (const [delay, level] of [[15_000, 1], [30_000, 2]]) {
+      this.scheduleGame(room, game, delay, () => {
+        if (game.revealed) return;
+        game.hintLevel = level;
+        this.broadcastGame(room, game);
+      });
+    }
+
+    this.scheduleGame(room, game, CHARADES_MS, () => {
+      if (game.revealed) return;
+      game.revealed = true;
+      this.broadcastGame(room, game);
+      this.scheduleGame(room, game, 2_600, () => this.startCharadesRound(room, game));
+    });
+  }
+
+  charadesGuess(room, game, member, text) {
+    if (game.revealed) return;
+    if (game.drawer && game.drawer.id === member.id) return;
+    if (normalizeGameText(text) !== normalizeGameText(game.word)) return;
+
+    game.revealed = true;
+    game.solvedBy = member.id;
+    game.score.set(member.id, (game.score.get(member.id) ?? 0) + 1);
+    if (game.drawer && !game.drawer.bot) {
+      game.score.set(game.drawer.id, (game.score.get(game.drawer.id) ?? 0) + 1);
+    }
+    this.broadcastGame(room, game);
+
+    this.scheduleGame(room, game, 2_600, () => this.startCharadesRound(room, game));
   }
 
   joinGame(room, member) {
     const game = room.game;
-    if (!game || game.status !== "waiting") return;
+    if (!game || game.status === "done") return;
     if (game.players.some((player) => player.id === member.id)) return;
 
-    game.players.push(member);
-
     if (game.kind === "ttt") {
-      game.status = "playing";
-      game.turn = game.players[0].id;
+      if (game.players.length >= 4) {
+        this.gameError(member, "All four seats are taken.");
+        return;
+      }
+      game.players.push(member);
+      // Two players per board: seats 1-2 open board 1, seats 3-4 board 2.
+      if (game.players.length % 2 === 0) {
+        this.startTttMatch(room, game, game.players.length - 2);
+      }
       this.broadcastGame(room, game);
-    } else {
-      this.beginRps(room, game);
+      return;
     }
+
+    if (game.status !== "waiting") return;
+    game.players.push(member);
+    this.beginRps(room, game);
+  }
+
+  botJoinTtt(room, game) {
+    const bot = pick(
+      room.members.filter(
+        (entry) =>
+          entry.bot && !game.players.some((player) => player.id === entry.id),
+      ),
+    );
+    if (!bot) return;
+
+    game.players.push(bot);
+    if (game.players.length % 2 === 0) {
+      this.startTttMatch(room, game, game.players.length - 2);
+    }
+    this.broadcastGame(room, game);
+  }
+
+  startTttMatch(room, game, offset) {
+    const pair = game.players.slice(offset, offset + 2);
+    if (pair.length < 2) return;
+
+    const marks = new Map(
+      shuffle([
+        [pair[0].id, "X"],
+        [pair[1].id, "O"],
+      ]),
+    );
+
+    const match = {
+      id: randomUUID(),
+      players: pair,
+      marks,
+      board: Array(9).fill(null),
+      turn: pair.find((player) => marks.get(player.id) === "X").id,
+      status: "playing",
+      winner: null,
+      winningLine: null,
+      reason: "",
+    };
+
+    game.matches.push(match);
+    game.status = "playing";
+    this.scheduleTttBot(room, game, match);
+  }
+
+  refreshTttStatus(game) {
+    if (game.matches.length === 0) {
+      game.status = "waiting";
+      return;
+    }
+    game.status = game.matches.some((match) => match.status === "playing")
+      ? "playing"
+      : "done";
   }
 
   moveGame(room, member, index) {
     const game = room.game;
-    if (!game || game.kind !== "ttt" || game.status !== "playing") return;
-    if (!game.players.some((player) => player.id === member.id)) return;
-    if (game.turn !== member.id) {
+    if (!game || game.kind !== "ttt") return;
+
+    const match = game.matches.find(
+      (entry) =>
+        entry.status === "playing" &&
+        entry.players.some((player) => player.id === member.id),
+    );
+    if (!match) return;
+
+    if (match.turn !== member.id) {
       this.gameError(member, "Not your turn.");
       return;
     }
     if (!Number.isInteger(index) || index < 0 || index > 8) return;
-    if (game.board[index]) return;
+    if (match.board[index]) return;
 
-    const mark = game.players[0].id === member.id ? "X" : "O";
-    game.board[index] = mark;
+    this.applyTttMove(room, game, match, member, index);
+  }
 
-    const line = TTT_LINES.find(
-      ([a, b, c]) =>
-        game.board[a] &&
-        game.board[a] === game.board[b] &&
-        game.board[a] === game.board[c],
-    );
+  applyTttMove(room, game, match, member, index) {
+    if (room.game !== game || match.status !== "playing") return;
+    if (match.board[index]) return;
 
-    if (line) {
-      game.status = "done";
-      game.winner = member.id;
-      game.winningLine = line;
-      game.reason = `${mark} wins`;
-    } else if (game.board.every(Boolean)) {
-      game.status = "done";
-      game.winner = null;
-      game.reason = "Draw";
+    const mark = match.marks.get(member.id);
+    if (!mark) return;
+
+    match.board[index] = mark;
+
+    const result = tttResult(match.board);
+    if (result) {
+      match.status = "done";
+      match.winner = result.mark === "draw" ? null : member.id;
+      match.winningLine = result.line;
+      match.reason = result.mark === "draw" ? "Draw" : `${mark} wins`;
     } else {
-      game.turn = game.players.find((player) => player.id !== member.id).id;
+      match.turn = match.players.find((player) => player.id !== member.id).id;
     }
 
+    this.refreshTttStatus(game);
     this.broadcastGame(room, game);
+
+    if (match.status === "playing") this.scheduleTttBot(room, game, match);
+  }
+
+  scheduleTttBot(room, game, match) {
+    if (match.status !== "playing") return;
+
+    const bot = match.players.find(
+      (player) => player.bot && player.id === match.turn,
+    );
+    if (!bot) return;
+
+    this.scheduleGame(room, game, randomBetween(700, 1_500), () => {
+      if (match.status !== "playing" || match.turn !== bot.id) return;
+      const index = bestTttMove(match.board, match.marks.get(bot.id));
+      if (index !== null) this.applyTttMove(room, game, match, bot, index);
+    });
   }
 
   addRpsPlayer(room, game, member) {
@@ -1190,6 +1673,29 @@ export class Lobby {
   dropGameFor(room, member) {
     const game = room.game;
     if (!game) return;
+
+    if (game.kind === "ttt") {
+      const seated = game.players.some((player) => player.id === member.id);
+      const matches = game.matches.filter(
+        (match) =>
+          match.status === "playing" &&
+          match.players.some((player) => player.id === member.id),
+      );
+      if (!seated && matches.length === 0) return;
+
+      game.players = game.players.filter((player) => player.id !== member.id);
+      for (const match of matches) {
+        match.status = "done";
+        match.winner =
+          match.players.find((player) => player.id !== member.id)?.id ?? null;
+        match.reason = "Player left";
+      }
+
+      this.refreshTttStatus(game);
+      this.broadcastGame(room, game);
+      return;
+    }
+
     const involved =
       game.hostId === member.id ||
       game.players.some((player) => player.id === member.id);
