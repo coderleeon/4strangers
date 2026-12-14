@@ -4,12 +4,12 @@
  * The WebSocket connects straight to the backend host (Riven), which does not
  * stamp a country header, so the page forwards this hint with its `join`
  * frame. It is cosmetic only: the backend uses it for the flag and handle and
- * never for anything security-relevant. CommonJS because a static deployment
- * rooted at `public/` has no package.json declaring a module type.
+ * never for anything security-relevant.
  */
-module.exports = function handler(request, response) {
+export default function handler(request, response) {
+  const country = request.headers["x-vercel-ip-country"] ?? "";
+  response.statusCode = 200;
+  response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "no-store");
-  response.status(200).json({
-    country: request.headers["x-vercel-ip-country"] ?? "",
-  });
-};
+  response.end(JSON.stringify({ country }));
+}
