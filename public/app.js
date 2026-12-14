@@ -1064,6 +1064,7 @@ class ChatClient {
   }
 
   renderGame() {
+    if (!dom.gameBar) return;
     const view = this.game;
 
     if (!view || !this.you) {
@@ -1536,15 +1537,15 @@ dom.retry.addEventListener("click", () => {
 });
 
 function setGameMenu(open) {
-  dom.gameMenu.hidden = !open;
-  dom.gameButton.setAttribute("aria-expanded", String(open));
+  if (dom.gameMenu) dom.gameMenu.hidden = !open;
+  dom.gameButton?.setAttribute("aria-expanded", String(open));
 }
 
-dom.gameButton.addEventListener("click", () => {
-  setGameMenu(dom.gameMenu.hidden);
+dom.gameButton?.addEventListener("click", () => {
+  setGameMenu(dom.gameMenu?.hidden ?? true);
 });
 
-dom.gameMenu.querySelectorAll("[data-game-start]").forEach((button) => {
+dom.gameMenu?.querySelectorAll("[data-game-start]").forEach((button) => {
   button.addEventListener("click", () => {
     const game = button.getAttribute("data-game-start");
     if (!game) return;
