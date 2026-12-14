@@ -264,15 +264,39 @@ static frontend moved to Vercel. The Render backend is unchanged.
   Root Directory is `public`; if you deploy from the repo root instead, move
   it there and add `"outputDirectory": "public"`.
 - `/api/config` does not exist on Vercel. `loadConfig()` falls back to
-  `public/config.json`, which must keep the Render origin
-  (`https://fourstrangers.onrender.com`).
-- Add the Vercel origin to `ALLOWED_ORIGINS` on Render, or the WebSocket
-  upgrade is rejected with 403.
+  `public/config.json`, which must keep the current backend origin (Riven).
+- Add the Vercel origin to `ALLOWED_ORIGINS` on the backend host, or the
+  WebSocket upgrade is rejected with 403 (it is also in
+  `FIRST_PARTY_ORIGINS`, so it works even without the env var).
 - `bridge/index.html` now points the old Cloudflare site at the Vercel URL
   (`https://4strangers-public.vercel.app` placeholder until the real domain exists).
 
-## 10. Rollback
+## 10. Backend on Riven (current)
 
+The Node backend also runs on **Riven Deploy** (Udaan plan). The code needs no
+Riven-specific changes:
+
+- `server/index.js` reads `PORT` from the environment (Riven injects it) and
+  binds `HOST`, which defaults to `0.0.0.0`. The 8787 fallback is for local runs.
+- `package.json` has `"start": "node server/index.js"` and `"engines": { "node": ">=20" }`.
+- `Dockerfile` is optional; if Riven builds a Docker image it will use it.
+- The Vercel origin is always allowed (`FIRST_PARTY_ORIGINS`), and
+  `ALLOWED_ORIGINS` adds any extra origins from the environment.
+
+Environment variables on Riven:
+
+| Variable | Value |
+| --- | --- |
+| `ALLOWED_ORIGINS` | `https://4strangers-public.vercel.app` |
+| `PUBLIC_WS_URL` | the Riven public URL, e.g. `https://4strangers-xxxx.rivendeploy.com` |
+| `NODE_ENV` | `production` |
+| `PORT` | do not set; Riven injects it |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`, `TICKET_SECRET` | only for verification |
+
+After the first Riven deploy, put the Riven URL in `public/config.json`
+(`wsUrl`) and push so Vercel redeploys the frontend.
+
+## 11. Rollback
 The Cloudflare deployment is untouched. To go back, point the frontend at its
 own origin (`PUBLIC_WS_URL`/`wsUrl` empty) and serve `public/` from the Pages
 project with `wrangler pages deploy --branch main`.

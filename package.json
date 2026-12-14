@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Talk to someone new. An anonymous four-person text chat on Cloudflare Workers and Durable Objects.",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "node server/index.js",
     "start": "node server/index.js",

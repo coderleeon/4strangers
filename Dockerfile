@@ -11,7 +11,8 @@ RUN npm ci --omit=dev
 COPY server ./server
 COPY public ./public
 
-ENV PORT=8787
+# The app reads PORT from the environment (Render, Railway, Riven, Fly all
+# inject one) and binds 0.0.0.0. 8787 is only the fallback for local runs.
 EXPOSE 8787
 
 CMD ["node", "server/index.js"]
