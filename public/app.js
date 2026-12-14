@@ -271,7 +271,7 @@ function buildRoomBanner(members, you) {
 
   const note = document.createElement("span");
   note.className = "peer__person";
-  note.textContent = "· flags shuffled for fun 🌍";
+  note.textContent = "· flags shuffled randomly for fun 🌍";
   fragment.append(note);
 
   return fragment;
