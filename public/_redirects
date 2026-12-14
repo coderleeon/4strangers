@@ -1,7 +1,0 @@
-# Cloudflare Pages SPA fallback: the app routes /chat and /donate itself.
-# Static assets and /config.json are served before these rules apply.
-
-/chat        /index.html   200
-/donate      /index.html   200
-/chat/       /index.html   200
-/donate/     /index.html   200
