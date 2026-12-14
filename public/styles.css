@@ -718,6 +718,14 @@ input {
   box-shadow: 1px 1px 0 var(--ink);
 }
 
+.game-toggle:disabled,
+.game-toggle:disabled:hover {
+  cursor: default;
+  opacity: 0.6;
+  transform: none;
+  box-shadow: none;
+}
+
 .game-menu {
   display: flex;
   flex-wrap: wrap;
