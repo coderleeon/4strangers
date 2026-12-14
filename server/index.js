@@ -3,7 +3,7 @@
 /**
  * Self-hosted HTTP + WebSocket entry point.
  *
- * The static frontend is deployed to EdgeOne Pages. This process is the
+ * The static frontend is deployed to Vercel. This process is the
  * realtime backend: it serves /ws plus the small /api/* surface (/health,
  * /config, /verify) and, in development, also serves ../../public so one
  * command runs the whole app.
@@ -45,8 +45,8 @@ const normalizeOrigin = (entry) => entry.trim().replace(/\/+$/, "").toLowerCase(
 
 /**
  * First-party browser origins. They are always allowed so a stale
- * `ALLOWED_ORIGINS` (for example, still naming a retired EdgeOne preview
- * domain) cannot lock visitors out of the chat with a 403 handshake.
+ * `ALLOWED_ORIGINS` (for example, still naming a retired preview domain)
+ * cannot lock visitors out of the chat with a 403 handshake.
  */
 const FIRST_PARTY_ORIGINS = [
   "https://4strangers-public.vercel.app",
@@ -113,7 +113,7 @@ function originAllowed(request) {
 /**
  * Country is only trusted when a proxy in front of this server stamps it. The
  * browser cannot set these headers on a WebSocket upgrade it does not control,
- * and EdgeOne/Cloudflare overwrite them at the edge. With no trusted header the
+ * and the edge proxy overwrites them. With no trusted header the
  * visitor simply gets the "Guest" handle and a globe flag.
  */
 function countryCodeFromRequest(request) {
@@ -365,9 +365,9 @@ async function handleHttp(request, response) {
   }
 
   if (url.pathname === "/api/config" || url.pathname === "/config.json") {
-    // The static /config.json also ships in public/ as the EdgeOne fallback for
-    // when the Cloud Function that serves /api/config is unavailable. Locally
-    // the dynamic answer wins, so the fallback never points a dev at production.
+    // The static /config.json also ships in public/ as the Vercel fallback for
+    // when /api/config is unavailable. Locally the dynamic answer wins, so the
+    // fallback never points a dev at production.
     sendJsonResponse(
       response,
       200,
