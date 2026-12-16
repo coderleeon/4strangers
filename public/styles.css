@@ -189,6 +189,21 @@ input {
   color: var(--ink-soft);
 }
 
+.foot__more {
+  margin-top: 6px !important;
+}
+
+.foot__link {
+  color: var(--ink-soft);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.foot__link:hover {
+  color: var(--ink);
+}
+
 /* Top bar + donate */
 
 .donate-strip {
