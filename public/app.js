@@ -1030,8 +1030,13 @@ class ChatClient {
       this.failures >= RETRY_VISIBLE_AFTER;
     dom.retry.hidden = !canRetry;
 
-    // Static sponsor card while the visitor is waiting for a room.
-    if (dom.matchPromo) dom.matchPromo.hidden = this.status !== "waiting";
+    // Static sponsor card while the visitor is waiting for a room, and once
+    // everyone else has left the room.
+    if (dom.matchPromo) {
+      dom.matchPromo.hidden = !(
+        this.status === "waiting" || this.status === "ended"
+      );
+    }
 
     this.renderTyping();
 
