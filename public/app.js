@@ -65,6 +65,7 @@ const dom = {
   gameButton: document.getElementById("game-button"),
   gameMenu: document.getElementById("game-menu"),
   gameBar: document.getElementById("game-bar"),
+  matchPromo: document.getElementById("match-promo"),
 };
 
 let ticket = "";
@@ -1028,6 +1029,9 @@ class ChatClient {
       this.status === "busy" ||
       this.failures >= RETRY_VISIBLE_AFTER;
     dom.retry.hidden = !canRetry;
+
+    // Static sponsor card while the visitor is waiting for a room.
+    if (dom.matchPromo) dom.matchPromo.hidden = this.status !== "waiting";
 
     this.renderTyping();
 
