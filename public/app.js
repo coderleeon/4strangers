@@ -1918,6 +1918,20 @@ async function loadCountryHint() {
   }
 }
 
+const AD_CLICK_COUNTER =
+  "https://abacus.jasoncameron.dev/hit/4strangers/instchat-ad-clicks";
+
+/** Count outbound InstChat clicks without delaying the click. */
+function trackAdClick(event) {
+  const target = event.target;
+  const link =
+    target instanceof Element
+      ? target.closest('a[href^="https://instchat.me"]')
+      : null;
+  if (!link) return;
+  fetch(AD_CLICK_COUNTER, { mode: "cors", keepalive: true }).catch(() => {});
+}
+
 async function loadAds() {
   // Direct sponsors only: images are hosted in public/ads, no third-party
   // pixels. An empty entry keeps the "your ad here" placeholder.
@@ -1961,6 +1975,8 @@ async function loadAds() {
 }
 
 async function boot() {
+  document.addEventListener("click", trackAdClick, true);
+  document.addEventListener("auxclick", trackAdClick, true);
   await loadConfig();
   await loadCountryHint();
   await loadAds();

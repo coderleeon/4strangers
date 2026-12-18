@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>InstChat ad clicks · 4strangers</title>
+    <style>
+      :root {
+        --bg: #fdf6e6;
+        --card: #fffdf7;
+        --ink: #3b2b21;
+        --muted: #8a7566;
+        --line: #e8dcc4;
+        --yellow: #f6c445;
+        --red: #e8324a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100dvh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+
+      main {
+        width: min(100%, 460px);
+        padding: 30px 26px 24px;
+        border: 1.5px solid var(--line);
+        border-radius: 20px;
+        background: linear-gradient(180deg, var(--card) 0%, #fff5f0 100%);
+        box-shadow: 0 12px 28px rgba(59, 43, 33, 0.08);
+        text-align: center;
+      }
+
+      .eyebrow {
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0 0 14px;
+        font-size: 1.25rem;
+        letter-spacing: -0.01em;
+      }
+
+      .count {
+        margin: 0 0 10px;
+        font-size: clamp(3rem, 14vw, 4.4rem);
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        color: var(--red);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .note {
+        margin: 0 0 18px;
+        color: var(--muted);
+        font-size: 0.82rem;
+        line-height: 1.45;
+      }
+
+      .meta {
+        margin: 0;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.7rem;
+      }
+
+      .meta a {
+        color: var(--ink);
+        font-weight: 700;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 38px;
+        margin-bottom: 16px;
+        padding: 8px 16px;
+        border: 1.5px solid var(--ink);
+        border-radius: 10px;
+        background: var(--yellow);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 2px 2px 0 var(--ink);
+      }
+
+      .btn:active {
+        transform: translate(1px, 1px);
+        box-shadow: 1px 1px 0 var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">4strangers · sponsor report</p>
+      <h1>InstChat ad clicks</h1>
+      <p id="count" class="count" aria-live="polite">…</p>
+      <p id="note" class="note">
+        Total outbound clicks to instchat.me across all 4strangers pages.
+      </p>
+      <button id="refresh" class="btn" type="button">Refresh</button>
+      <p class="meta">
+        Auto-refreshes every 30s ·
+        <a
+          href="https://abacus.jasoncameron.dev/get/4strangers/instchat-ad-clicks"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Raw counter</a
+        >
+      </p>
+    </main>
+
+    <script>
+      const ENDPOINT =
+        "https://abacus.jasoncameron.dev/get/4strangers/instchat-ad-clicks";
+      const countEl = document.getElementById("count");
+      const noteEl = document.getElementById("note");
+      const refreshEl = document.getElementById("refresh");
+
+      async function load() {
+        try {
+          const response = await fetch(ENDPOINT, { cache: "no-store" });
+          if (response.status === 404) {
+            countEl.textContent = "0";
+            return;
+          }
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          const value = Number(data?.value ?? 0);
+          countEl.textContent = String(Number.isFinite(value) ? value : 0);
+        } catch {
+          countEl.textContent = "—";
+          noteEl.textContent =
+            "Couldn't reach the counter right now. Retrying soon.";
+        }
+      }
+
+      refreshEl.addEventListener("click", load);
+      load();
+      setInterval(load, 30000);
+    </script>
+  </body>
+</html>
