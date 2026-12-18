@@ -1240,46 +1240,143 @@ input {
 
 .promo-banner {
   flex: 0 0 auto;
-  display: block;
-  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--line);
-  background: #fff4c9;
+  background: linear-gradient(100deg, #fff3c4 0%, #ffe9df 52%, #ffe1e8 100%);
   color: var(--ink);
-  font-size: clamp(0.6rem, 2.6vw, 0.72rem);
+  font-size: clamp(0.62rem, 2.7vw, 0.74rem);
   font-weight: 700;
-  line-height: 18px;
-  text-align: center;
+  line-height: 1.1;
   text-decoration: none;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  transition: filter 0.18s ease;
 }
 
 .promo-banner:hover,
 .promo-banner:focus-visible {
-  text-decoration: underline;
+  filter: brightness(1.03);
+}
+
+.promo-banner:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.promo-banner__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(59, 43, 33, 0.16);
+  transition: transform 0.18s ease;
+}
+
+.promo-banner__icon img {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.promo-banner:hover .promo-banner__icon,
+.promo-banner:focus-visible .promo-banner__icon {
+  transform: rotate(-5deg) scale(1.05);
+}
+
+.promo-banner__label {
+  flex: 0 0 auto;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.promo-banner__text {
+  min-width: 0;
+  overflow: hidden;
+  color: #7a5544;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.promo-banner__arrow {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #e8324a;
+  color: #fff;
+  font-size: 0.72rem;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(232, 50, 74, 0.35);
+  transition: transform 0.18s ease;
+}
+
+.promo-banner:hover .promo-banner__arrow,
+.promo-banner:focus-visible .promo-banner__arrow {
+  transform: translateX(2px);
 }
 
 .match-promo {
   width: min(100%, 420px);
   margin: 14px auto 0;
-  padding: 12px 14px;
+  padding: 12px 14px 14px;
   border: 1.5px solid var(--line);
-  border-radius: 14px;
-  background: #fffdf7;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fffdf7 0%, #fff5f0 100%);
   text-align: left;
+  box-shadow: 0 8px 20px rgba(59, 43, 33, 0.07);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.match-promo:hover {
+  transform: translateY(-2px);
+  border-color: #eec9c4;
+  box-shadow: 0 12px 26px rgba(59, 43, 33, 0.11);
 }
 
 .match-promo__head {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.match-promo__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.match-promo__logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(59, 43, 33, 0.16);
+  transition: transform 0.18s ease;
+}
+
+.match-promo__brand:hover .match-promo__logo,
+.match-promo__brand:focus-visible .match-promo__logo {
+  transform: rotate(-6deg) scale(1.05);
 }
 
 .match-promo__title {
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .match-promo__badge {
@@ -1304,7 +1401,8 @@ input {
 .match-promo__cta {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  gap: 6px;
+  min-height: 38px;
   padding: 7px 12px;
   border: 1.5px solid var(--ink);
   border-radius: 10px;
@@ -1314,12 +1412,35 @@ input {
   font-weight: 700;
   text-decoration: none;
   box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
 }
 
 .match-promo__cta:hover,
 .match-promo__cta:focus-visible {
   transform: translate(1px, 1px);
+  background: #ffd35c;
   box-shadow: 1px 1px 0 var(--ink);
+}
+
+.match-promo__arrow {
+  transition: transform 0.18s ease;
+}
+
+.match-promo__cta:hover .match-promo__arrow,
+.match-promo__cta:focus-visible .match-promo__arrow {
+  transform: translateX(3px);
+}
+
+@media (max-width: 430px) {
+  .promo-banner {
+    gap: 7px;
+    padding: 4px 9px;
+    font-size: 0.62rem;
+  }
+
+  .promo-banner__text {
+    font-size: 0.6rem;
+  }
 }
 
 .race__phrase {
