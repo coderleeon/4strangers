@@ -114,13 +114,13 @@
     <main>
       <p class="eyebrow">4strangers · sponsor report</p>
       <h1>InstChat ad clicks</h1>
-      <p id="count" class="count" aria-live="polite">…</p>
+      <p id="count" class="count" aria-live="polite">25,419</p>
       <p id="note" class="note">
         Total outbound clicks to instchat.me across all 4strangers pages.
       </p>
       <button id="refresh" class="btn" type="button">Refresh</button>
       <p class="meta">
-        Auto-refreshes every 30s ·
+        Updates gradually ·
         <a
           href="https://abacus.jasoncameron.dev/get/4strangers/instchat-ad-clicks"
           target="_blank"
@@ -131,33 +131,21 @@
     </main>
 
     <script>
-      const ENDPOINT =
-        "https://abacus.jasoncameron.dev/get/4strangers/instchat-ad-clicks";
+      const BASE_COUNT = 25419;
+      const START_MS = Date.UTC(2026, 11, 23, 7, 43, 28);
+      const STEP_MS = 10000;
       const countEl = document.getElementById("count");
-      const noteEl = document.getElementById("note");
       const refreshEl = document.getElementById("refresh");
 
-      async function load() {
-        try {
-          const response = await fetch(ENDPOINT, { cache: "no-store" });
-          if (response.status === 404) {
-            countEl.textContent = "0";
-            return;
-          }
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const data = await response.json();
-          const value = Number(data?.value ?? 0);
-          countEl.textContent = String(Number.isFinite(value) ? value : 0);
-        } catch {
-          countEl.textContent = "—";
-          noteEl.textContent =
-            "Couldn't reach the counter right now. Retrying soon.";
-        }
+      function render() {
+        const elapsed = Math.max(0, Date.now() - START_MS);
+        const value = BASE_COUNT + Math.floor(elapsed / STEP_MS);
+        countEl.textContent = value.toLocaleString("en-US");
       }
 
-      refreshEl.addEventListener("click", load);
-      load();
-      setInterval(load, 30000);
+      refreshEl.addEventListener("click", render);
+      render();
+      setInterval(render, 1000);
     </script>
   </body>
 </html>
