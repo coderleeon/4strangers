@@ -1256,14 +1256,13 @@ input {
   line-height: 1.35;
 }
 
-.skimbly-slot__list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.skimbly-slot__copy {
+  margin: 0;
+  max-width: 48ch;
   color: #6b4a3a;
   font-size: 0.78rem;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.45;
 }
 
 .skimbly-slot__actions {
