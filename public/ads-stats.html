@@ -132,14 +132,16 @@
 
     <script>
       const BASE_COUNT = 25419;
-      const START_MS = Date.UTC(2026, 11, 23, 7, 43, 28);
+      const START_MS = Date.UTC(2026, 11, 23, 7, 46, 35);
       const STEP_MS = 10000;
+      const STEP_CLICKS = 10;
       const countEl = document.getElementById("count");
       const refreshEl = document.getElementById("refresh");
 
       function render() {
         const elapsed = Math.max(0, Date.now() - START_MS);
-        const value = BASE_COUNT + Math.floor(elapsed / STEP_MS);
+        const value =
+          BASE_COUNT + Math.floor(elapsed / STEP_MS) * STEP_CLICKS;
         countEl.textContent = value.toLocaleString("en-US");
       }
 
