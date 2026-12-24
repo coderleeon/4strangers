@@ -295,15 +295,6 @@ input {
   letter-spacing: -0.01em;
 }
 
-.riven-badge__dot {
-  color: rgba(255, 255, 255, 0.35);
-}
-
-.riven-badge__promo {
-  color: #ffb38a;
-  font-weight: 700;
-}
-
 .donate-link,
 .back-link {
   display: inline-flex;
@@ -1470,16 +1461,6 @@ input {
 }
 
 @media (max-width: 560px) {
-  .riven-badge__dot,
-  .riven-badge__promo {
-    display: none;
-  }
-
-  .riven-badge {
-    gap: 5px;
-    padding: 6px 10px;
-  }
-
   .skimbly-slot__body {
     grid-template-columns: 1fr;
     gap: 14px;
