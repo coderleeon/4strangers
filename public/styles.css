@@ -246,6 +246,64 @@ input {
   border-radius: 7px;
 }
 
+.riven-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1.5px solid #1b1b1b;
+  border-radius: 999px;
+  background: #141414;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(59, 43, 33, 0.16);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.riven-badge:hover,
+.riven-badge:focus-visible {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(59, 43, 33, 0.22);
+}
+
+.riven-badge:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.riven-badge__powered {
+  color: rgba(255, 255, 255, 0.68);
+  font-weight: 600;
+}
+
+.riven-badge__logo {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.riven-badge__name {
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.riven-badge__dot {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.riven-badge__promo {
+  color: #ffb38a;
+  font-weight: 700;
+}
+
 .donate-link,
 .back-link {
   display: inline-flex;
@@ -1412,6 +1470,16 @@ input {
 }
 
 @media (max-width: 560px) {
+  .riven-badge__dot,
+  .riven-badge__promo {
+    display: none;
+  }
+
+  .riven-badge {
+    gap: 5px;
+    padding: 6px 10px;
+  }
+
   .skimbly-slot__body {
     grid-template-columns: 1fr;
     gap: 14px;
